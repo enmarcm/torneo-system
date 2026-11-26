@@ -26,7 +26,7 @@ import { ROUTES } from '@/routes/routes';
 import { useGlobalStore } from '@/store/useGlobalStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { getRoleLabel, type UserRole } from '@/utils/roles';
-import { useMemo, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 interface NavItem {
   label: string;
@@ -40,25 +40,49 @@ const ADMIN_ONLY: UserRole[] = ['ADMIN'];
 const MEDIA: UserRole[] = ['ADMIN', 'COMMUNITY_MANAGER'];
 const SCORING: UserRole[] = ['ADMIN', 'SCOREKEEPER'];
 
-const NAV: NavItem[] = [
-  { label: 'Resumen', icon: <GridViewRounded />, to: ROUTES.admin.dashboard, roles: ADMIN_ONLY },
-  { label: 'Ediciones', icon: <EmojiEventsRounded />, to: ROUTES.admin.editions, roles: ADMIN_ONLY },
-  { label: 'Competiciones', icon: <SportsSoccerRounded />, to: ROUTES.admin.competitions, roles: ADMIN_ONLY },
-  { label: 'Equipos', icon: <GroupsRounded />, to: ROUTES.admin.teams, roles: ADMIN_ONLY },
-  { label: 'Bloqueos', icon: <BlockRounded />, to: ROUTES.admin.teamBlocks, roles: ADMIN_ONLY },
-  { label: 'Jugadores', icon: <PersonRounded />, to: ROUTES.admin.players, roles: ADMIN_ONLY },
-  { label: 'Programación', icon: <CalendarMonthRounded />, to: ROUTES.admin.schedule, roles: SCORING },
-  { label: 'Historial y estadísticas', icon: <BarChartRounded />, to: ROUTES.admin.stats, roles: ADMIN_ONLY },
-  { label: 'Publicidad', icon: <CampaignRounded />, to: ROUTES.admin.ads, roles: MEDIA },
-  { label: 'Noticias', icon: <NewspaperRounded />, to: ROUTES.admin.news, roles: MEDIA },
-  { label: 'Imágenes', icon: <PhotoLibraryRounded />, to: ROUTES.admin.media, roles: MEDIA },
-  { label: 'Usuarios', icon: <ManageAccountsRounded />, to: ROUTES.admin.users, roles: ADMIN_ONLY },
-  { label: 'Configuración', icon: <SettingsRounded />, to: ROUTES.admin.settings, roles: ADMIN_ONLY },
-  { label: 'Auditoría', icon: <FactCheckRounded />, to: ROUTES.admin.audit, roles: ADMIN_ONLY },
-  { label: 'Papelera', icon: <DeleteSweepRounded />, to: ROUTES.admin.trash, roles: ADMIN_ONLY },
+const NAV_GROUPS: { label?: string; items: NavItem[] }[] = [
+  {
+    items: [
+      { label: 'Resumen', icon: <GridViewRounded />, to: ROUTES.admin.dashboard, roles: ADMIN_ONLY },
+    ],
+  },
+  {
+    label: 'Torneos',
+    items: [
+      { label: 'Ediciones', icon: <EmojiEventsRounded />, to: ROUTES.admin.editions, roles: ADMIN_ONLY },
+      { label: 'Competiciones', icon: <SportsSoccerRounded />, to: ROUTES.admin.competitions, roles: ADMIN_ONLY },
+      { label: 'Programación', icon: <CalendarMonthRounded />, to: ROUTES.admin.schedule, roles: SCORING },
+      { label: 'Historial y estadísticas', icon: <BarChartRounded />, to: ROUTES.admin.stats, roles: ADMIN_ONLY },
+    ],
+  },
+  {
+    label: 'Equipos y jugadores',
+    items: [
+      { label: 'Equipos', icon: <GroupsRounded />, to: ROUTES.admin.teams, roles: ADMIN_ONLY },
+      { label: 'Jugadores', icon: <PersonRounded />, to: ROUTES.admin.players, roles: ADMIN_ONLY },
+      { label: 'Bloqueos', icon: <BlockRounded />, to: ROUTES.admin.teamBlocks, roles: ADMIN_ONLY },
+    ],
+  },
+  {
+    label: 'Contenido del sitio',
+    items: [
+      { label: 'Noticias', icon: <NewspaperRounded />, to: ROUTES.admin.news, roles: MEDIA },
+      { label: 'Publicidad', icon: <CampaignRounded />, to: ROUTES.admin.ads, roles: MEDIA },
+      { label: 'Imágenes', icon: <PhotoLibraryRounded />, to: ROUTES.admin.media, roles: MEDIA },
+    ],
+  },
+  {
+    label: 'Sistema',
+    items: [
+      { label: 'Usuarios', icon: <ManageAccountsRounded />, to: ROUTES.admin.users, roles: ADMIN_ONLY },
+      { label: 'Configuración', icon: <SettingsRounded />, to: ROUTES.admin.settings, roles: ADMIN_ONLY },
+      { label: 'Auditoría', icon: <FactCheckRounded />, to: ROUTES.admin.audit, roles: ADMIN_ONLY },
+      { label: 'Papelera', icon: <DeleteSweepRounded />, to: ROUTES.admin.trash, roles: ADMIN_ONLY },
+    ],
+  },
 ];
 
-/** Salida al sitio público: la ven todos los roles, así que va fuera de NAV. */
+/** Salida al sitio público, disponible para todos los roles. */
 const HOME_ITEM: NavItem = { label: 'Ir al inicio', icon: <HomeRounded />, to: ROUTES.public.home, roles: [] };
 
 export const Sidebar: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => {
@@ -71,18 +95,63 @@ export const Sidebar: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) =
   const logout = useAuthStore((s) => s.logout);
   const user = useAuthStore((s) => s.user);
   const expanded = isMobile || !sidebarCollapsed;
-  const listRef = useRef<HTMLUListElement>(null);
-  /* Sin esto, el community manager veía un menú entero que el guard le rebota. */
-  const nav = useMemo(
-    () => NAV.filter((item) => !!user && item.roles.includes(user.role)),
-    [user],
-  );
+  const navGroups = NAV_GROUPS.map(({ label, items }) => ({
+    label,
+    items: items.filter((item) => user && item.roles.includes(user.role)),
+  })).filter(({ items }) => items.length > 0);
 
   const isActive = (item: NavItem) => {
     if (item === HOME_ITEM) return false;
     const isRoot = item.to === '/admin';
     return !!matchPath({ path: item.to, end: isRoot }, pathname) ||
            (!isRoot && !!matchPath({ path: item.to + '/*', end: false }, pathname));
+  };
+
+  const renderItem = (item: NavItem) => {
+    const active = isActive(item);
+    const button = (
+      <ListItemButton
+        onClick={() => { navigate(item.to); onNavigate?.(); }}
+        aria-label={item.label}
+        aria-current={active ? 'page' : undefined}
+        data-nav-active={active ? 'true' : undefined}
+        sx={{
+          borderRadius: expanded ? 1.5 : 1,
+          py: 0.75,
+          px: expanded ? 1.5 : 0.75,
+          minHeight: { xs: 44, md: 36 },
+          justifyContent: expanded ? 'flex-start' : 'center',
+          color: active ? 'var(--text)' : 'var(--sidebarText)',
+          bgcolor: active ? 'var(--sidebarActiveBg)' : 'transparent',
+          transition: 'background-color 0.2s, color 0.2s',
+          '&:hover': { bgcolor: active ? 'var(--sidebarActiveBg)' : 'var(--sidebarHover)' },
+        }}
+      >
+        <ListItemIcon
+          sx={{
+            minWidth: 0,
+            mr: expanded ? 1.5 : 0,
+            color: active ? 'var(--primary)' : 'inherit',
+            '& svg': { fontSize: 20 },
+          }}
+        >
+          {item.icon}
+        </ListItemIcon>
+        {expanded && (
+          <ListItemText
+            primary={item.label}
+            sx={{ my: 0 }}
+            primaryTypographyProps={{ fontWeight: active ? 600 : 400, fontSize: 14, fontFamily: '"Inter", system-ui, sans-serif' }}
+          />
+        )}
+      </ListItemButton>
+    );
+
+    return (
+      <Box component="li" key={item.to}>
+        {expanded ? button : <Tooltip title={item.label} placement="right" arrow>{button}</Tooltip>}
+      </Box>
+    );
   };
 
   const sidebarContent = (
@@ -121,56 +190,36 @@ export const Sidebar: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) =
           )}
         </Box>
 
-        <List ref={listRef} sx={{ position: 'relative', flex: 1, overflow: 'auto', px: expanded ? 1 : 0.5, '&::-webkit-scrollbar': { width: 3 }, '&::-webkit-scrollbar-thumb': { bgcolor: 'var(--sidebarBorder)', borderRadius: 4 } }}>
-          {[...nav, HOME_ITEM].map((item) => {
-            const active = isActive(item);
-            const btn = (
-              <ListItemButton
-                key={item.to}
-                onClick={() => { navigate(item.to); onNavigate?.(); }}
-                aria-label={item.label}
-                aria-current={active ? 'page' : undefined}
-                data-nav-active={active ? 'true' : undefined}
-                sx={{
-                  borderRadius: expanded ? 1.5 : 1,
-                  mb: 0.25,
-                  mt: item === HOME_ITEM ? 1.5 : 0,
-                  py: 0.75,
-                  px: expanded ? 1.5 : 0.75,
-                  minHeight: { xs: 44, md: 40 },
-                  justifyContent: expanded ? 'flex-start' : 'center',
-                  color: active ? 'var(--text)' : 'var(--sidebarText)',
-                  bgcolor: active ? 'var(--sidebarActiveBg)' : 'transparent',
-                  transition: 'background-color 0.2s, color 0.2s',
-                  '&:hover': { bgcolor: active ? 'var(--sidebarActiveBg)' : 'var(--sidebarHover)' },
-                }}
-              >
-                <ListItemIcon
-                  sx={{
-                    minWidth: 0,
-                    mr: expanded ? 1.5 : 0,
-                    color: active ? 'var(--primary)' : 'inherit',
-                    transition: 'transform 0.2s',
-                    '& svg': { fontSize: 20 },
-                  }}
-                >
-                  {item.icon}
-                </ListItemIcon>
-                {expanded && (
-                  <ListItemText
-                    primary={item.label}
-                    primaryTypographyProps={{ fontWeight: active ? 600 : 400, fontSize: 14, fontFamily: '"Inter", system-ui, sans-serif', noWrap: true }}
-                  />
-                )}
-              </ListItemButton>
-            );
-            return expanded ? btn : (
-              <Tooltip key={item.to} title={item.label} placement="right" arrow>
-                {btn}
-              </Tooltip>
-            );
-          })}
-        </List>
+        <Box
+          component="nav"
+          aria-label="Menú de administración"
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            px: expanded ? 1 : 0.5,
+            pb: 1,
+            '&::-webkit-scrollbar': { width: 3 },
+            '&::-webkit-scrollbar-thumb': { bgcolor: 'var(--sidebarBorder)', borderRadius: 4 },
+          }}
+        >
+          {navGroups.map(({ label, items }, index) => (
+            <Box key={label ?? items[0].to} sx={{ mt: index > 0 ? (expanded ? 1.25 : 1) : 0 }}>
+              {expanded && label && (
+                <Typography component="h2" sx={{ px: 1.5, mb: 0.25, fontSize: 12, fontWeight: 700, color: 'var(--sidebarText)' }}>
+                  {label}
+                </Typography>
+              )}
+              {!expanded && index > 0 && <Divider sx={{ mx: 1.5, mb: 1, borderColor: 'var(--sidebarBorder)' }} />}
+              <List disablePadding aria-label={label}>
+                {items.map(renderItem)}
+              </List>
+            </Box>
+          ))}
+          <List disablePadding sx={{ mt: 1, pt: 1, borderTop: '1px solid var(--sidebarBorder)' }}>
+            {renderItem(HOME_ITEM)}
+          </List>
+        </Box>
 
         {expanded && (
           <>
