@@ -1,5 +1,8 @@
-import { Box, Card, Fade, Stack, Typography } from '@mui/material';
-import { useEffect, useState } from 'react';
+import { Box, Card, Fade, IconButton, Stack, Typography } from '@mui/material';
+import CampaignOutlined from '@mui/icons-material/CampaignOutlined';
+import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
+import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
+import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { LogoMarquee } from './LogoMarquee';
 import { usePublicAdsQuery } from '@/hooks/queries';
@@ -16,6 +19,8 @@ interface Props {
   max?: number;
   /** Para la ranura que cae arriba del pliegue: se carga con prioridad. */
   priority?: boolean;
+  /** Flechas para las ranuras que rotan más de un anuncio. */
+  showNavigation?: boolean;
   /**
    * Fuerza el panel en blanco con borde, independiente del tema. Es para las
    * ranuras que caen sobre una superficie oscura, como el pie de página: ahí la
@@ -34,6 +39,21 @@ const LOGOS_PARA_CARRUSEL = 4;
 /* Alto compacto; cada pieza conserva su proporción y sus colores originales. */
 const ALTO_LOGO = { xs: 32, md: 40 };
 const SEPARACION_LOGOS = { xs: 1, md: 2 };
+
+const arrowSx = {
+  width: 44,
+  height: 44,
+  pointerEvents: 'auto',
+  bgcolor: 'var(--brandInk)',
+  color: 'var(--photoText)',
+  border: '1px solid var(--photoText)',
+  '&:hover': {
+    bgcolor: 'var(--photoText)',
+    color: 'var(--brandInk)',
+    borderColor: 'var(--brandInk)',
+  },
+  '&.Mui-focusVisible': { outline: '2px solid var(--brandInk)', outlineOffset: 1 },
+} as const;
 
 /** La imagen, envuelta en su enlace solo si el anuncio tiene destino. */
 const AdImage: React.FC<{ ad: Ad; sx?: object; priority?: boolean; decorative?: boolean }> = ({
@@ -78,7 +98,7 @@ const AdImage: React.FC<{ ad: Ad; sx?: object; priority?: boolean; decorative?: 
  * espacio en lugar de apilarlos, salvo en las ranuras que existen justamente
  * para mostrar varios juntos (la columna lateral y la tira de logos del pie).
  */
-export const AdSlot: React.FC<Props> = ({ placement, variant, label, max, priority, onDark, sx }) => {
+export const AdSlot: React.FC<Props> = ({ placement, variant, label, max, priority, showNavigation, onDark, sx }) => {
   const { data: ads = [] } = usePublicAdsQuery(placement);
   const meta = getPlacementMeta(placement);
   const shape = variant ?? meta?.variant ?? 'panel';
@@ -92,20 +112,29 @@ export const AdSlot: React.FC<Props> = ({ placement, variant, label, max, priori
     : {};
   const stacked = shape === 'logos' || shape === 'sidebar';
   const list = max ? ads.slice(0, max) : ads;
+  const count = list.length;
+  const canRotate = !stacked && count > 1;
+  const hasNavigation = showNavigation && canRotate;
   const reduceMotion = useReducedMotion();
 
+  const carouselRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
-    if (stacked || list.length < 2) return;
-    const t = setInterval(() => setIndex((i) => (i + 1) % list.length), ROTATE_MS);
-    return () => clearInterval(t);
-  }, [stacked, list.length]);
+    if (!canRotate) return;
+    const timer = window.setInterval(() => {
+      const carousel = carouselRef.current;
+      if (carousel?.querySelector(':focus-visible')) return;
+      if (carousel?.matches(':hover') && window.matchMedia('(hover: hover)').matches) return;
+      setIndex((i) => (i + 1) % count);
+    }, ROTATE_MS);
+    return () => window.clearInterval(timer);
+  }, [canRotate, count, index]);
 
-  if (list.length === 0) return null;
+  if (count === 0) return null;
 
   // Si se borra un anuncio mientras alguien mira la página, el índice queda fuera de rango.
-  const current = list[index % list.length];
+  const current = list[index % count];
 
   if (shape === 'logos') {
     // Todos al mismo alto y respetando su proporción: es una tira de logos,
@@ -178,8 +207,8 @@ export const AdSlot: React.FC<Props> = ({ placement, variant, label, max, priori
     tope de alto de antes existía para las ranuras chatas; con una proporción
     única recortaba justo lo que se acaba de estandarizar.
   */
-  const rotating = (
-    <Fade in key={current.id} timeout={400}>
+  const slide = (
+    <Fade in key={current.id} timeout={showNavigation && reduceMotion ? 0 : 400}>
       <Box>
         <AdImage
           ad={current}
@@ -189,6 +218,37 @@ export const AdSlot: React.FC<Props> = ({ placement, variant, label, max, priori
       </Box>
     </Fade>
   );
+
+  const rotating = hasNavigation ? (
+    <Box
+      ref={carouselRef}
+      role="group"
+      aria-label="Publicidad"
+      sx={{ position: 'relative' }}
+    >
+      {slide}
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          justifyContent: { xs: 'center', sm: 'space-between' },
+          alignItems: 'center',
+          mt: { xs: 0.5, sm: 0 },
+          position: { sm: 'absolute' },
+          inset: { sm: 0 },
+          px: { sm: 1 },
+          pointerEvents: 'none',
+        }}
+      >
+        <IconButton aria-label="Anuncio anterior" onClick={() => setIndex((i) => (i - 1 + count) % count)} sx={arrowSx}>
+          <ChevronLeftRounded />
+        </IconButton>
+        <IconButton aria-label="Anuncio siguiente" onClick={() => setIndex((i) => (i + 1) % count)} sx={arrowSx}>
+          <ChevronRightRounded />
+        </IconButton>
+      </Stack>
+    </Box>
+  ) : slide;
 
   if (shape === 'bare') return <Box sx={sx}>{rotating}</Box>;
 
@@ -202,18 +262,20 @@ export const AdSlot: React.FC<Props> = ({ placement, variant, label, max, priori
     >
       {label ? (
         <Typography
-          variant="caption"
+          component="h2"
+          variant="button"
           sx={{
-            display: 'block',
-            mb: 0.5,
-            ml: 0.5,
-            color: onDark ? '#6B7494' : 'text.secondary',
-            fontSize: 10,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.75,
+            px: { xs: 0.75, sm: 1.25 },
+            py: 0.75,
+            color: onDark ? 'var(--brandInk)' : 'primary.main',
+            fontSize: { xs: 12, sm: 13 },
             fontWeight: 700,
-            letterSpacing: 1,
-            textTransform: 'uppercase',
           }}
         >
+          <CampaignOutlined sx={{ fontSize: 18 }} />
           {label}
         </Typography>
       ) : null}
