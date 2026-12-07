@@ -25,6 +25,16 @@ export const competitionsController = {
       'Decisión registrada',
     ),
   ),
+  reassignRegistration: asyncHandler(async (req, res) =>
+    ok(
+      res,
+      await competitionsService.reassignRegistration(
+        req.params.registrationId,
+        req.body.competitionId,
+      ),
+      'Equipo reasignado correctamente',
+    ),
+  ),
   removeRegistration: asyncHandler(async (req, res) =>
     ok(
       res,

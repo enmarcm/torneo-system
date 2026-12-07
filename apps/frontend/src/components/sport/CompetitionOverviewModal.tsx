@@ -1,5 +1,6 @@
 import { Alert, Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import SwapHorizRounded from '@mui/icons-material/SwapHorizRounded';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import { useState } from 'react';
 import type { Competition } from '@/api/competitions.api';
@@ -17,6 +18,7 @@ import { LoadingState, StandingsSkeleton } from '@/components/ui/LoadingState';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StandingsTable } from './StandingsTable';
 import { RosterEditor } from './RosterEditor';
+import { ReassignRegistrationModal, type ReassignRegistrationTarget } from './ReassignRegistrationModal';
 
 interface Props {
   competition: Competition;
@@ -33,6 +35,7 @@ export const CompetitionOverviewModal: React.FC<Props> = ({ competition, onClose
   const toast = useToast();
   // Equipo pendiente de quitar de esta competición. Pide confirmación.
   const [pendingRemoval, setPendingRemoval] = useState<{ id: string; name: string } | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<ReassignRegistrationTarget | null>(null);
   const confirmRemoval = async () => {
     if (!pendingRemoval) return;
     try {
@@ -88,15 +91,32 @@ export const CompetitionOverviewModal: React.FC<Props> = ({ competition, onClose
                   <StatusBadge status={registration.status} />
                 </Stack>
                 {isAdmin && (
-                  <Tooltip title="Quitar de esta competición">
-                    <IconButton
-                      color="error"
-                      aria-label={`Quitar ${registration.team.name} de la competición`}
-                      onClick={() => setPendingRemoval({ id: registration.id, name: registration.team.name })}
-                    >
-                      <DeleteOutlineRounded />
-                    </IconButton>
-                  </Tooltip>
+                  <>
+                    <Tooltip title="Cambiar de torneo o categoría">
+                      <IconButton
+                        color="primary"
+                        aria-label={`Cambiar ${registration.team.name} de competición`}
+                        onClick={() =>
+                          setReassignTarget({
+                            teamId: registration.team.id,
+                            teamName: registration.team.name,
+                            registrationId: registration.id,
+                          })
+                        }
+                      >
+                        <SwapHorizRounded />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title="Quitar de esta competición">
+                      <IconButton
+                        color="error"
+                        aria-label={`Quitar ${registration.team.name} de la competición`}
+                        onClick={() => setPendingRemoval({ id: registration.id, name: registration.team.name })}
+                      >
+                        <DeleteOutlineRounded />
+                      </IconButton>
+                    </Tooltip>
+                  </>
                 )}
                 </Stack>
               ))}
@@ -129,6 +149,7 @@ export const CompetitionOverviewModal: React.FC<Props> = ({ competition, onClose
           </Button>
         </DialogActions>
       </Dialog>
+      <ReassignRegistrationModal target={reassignTarget} onClose={() => setReassignTarget(null)} />
     </AppModal>
   );
 };

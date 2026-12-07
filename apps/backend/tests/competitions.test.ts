@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { prisma } from '../src/lib/prisma';
 import { teamsService } from '../src/modules/teams/teams.service';
 import { competitionsService } from '../src/modules/competitions/competitions.service';
-import { createCompetitionSchema, updateCompetitionSchema } from '../src/modules/competitions/competitions.schema';
+import { createCompetitionSchema, updateCompetitionSchema, reassignRegistrationSchema } from '../src/modules/competitions/competitions.schema';
 
 // Prisma delegates expose methods through a proxy; assign mocks explicitly.
 const stub = (t: TestContext, delegate: object, method: string, implementation: (...args: any[]) => any) => {
@@ -170,4 +170,378 @@ test('moving a divided competition between sections resolves its new league', as
   assert.equal(result.leagueSystemId, 'youth-league');
   assert.equal(result.divisionLevel, 2);
   assert.deepEqual(lookup.mock.calls[0].arguments[0].where, { editionId, ageGroup: 'YOUTH' });
+});
+
+test('reassignRegistrationSchema requires a valid competition UUID', () => {
+  assert.equal(reassignRegistrationSchema.safeParse({ competitionId: editionId }).success, true);
+  assert.equal(reassignRegistrationSchema.safeParse({ competitionId: 'not-a-uuid' }).success, false);
+});
+
+const setupReassign = (
+  t: TestContext,
+  opts: {
+    reg: {
+      id: string;
+      teamId: string;
+      competitionId: string;
+      status: 'ACTIVE' | 'INACTIVE';
+      competition: {
+        id: string;
+        name: string;
+        editionId: string;
+        kind: 'STANDALONE_LEAGUE' | 'LEAGUE_DIVISION' | 'CUP' | 'YOUTH' | 'SPECIAL';
+        ageGroup: 'ADULT' | 'YOUTH';
+        leagueSystemId: string | null;
+      };
+      roster: Array<{ id: string; playerId: string; status: 'ACTIVE' | 'INACTIVE' }>;
+    };
+    target: {
+      id: string;
+      name: string;
+      editionId: string;
+      kind: 'STANDALONE_LEAGUE' | 'LEAGUE_DIVISION' | 'CUP' | 'YOUTH' | 'SPECIAL';
+      ageGroup: 'ADULT' | 'YOUTH';
+      leagueSystemId: string | null;
+      requiresAdminEligibility: boolean;
+    } | null;
+    duplicate?: boolean;
+    otherDivision?: { name: string; division: string | null; divisionLevel: number | null } | null;
+    matches?: Array<{ id: string; status: 'SCHEDULED' | 'LIVE' | 'FINISHED' | 'POSTPONED' }>;
+    heldByOtherTeam?: boolean;
+  },
+) => {
+  stub(t, prisma, '$transaction', async (callback) => callback(prisma));
+  stub(t, prisma.teamRegistration, 'findUnique', async () => ({
+    ...opts.reg,
+    team: { id: opts.reg.teamId, name: 'Club Demo', logoUrl: null },
+  }));
+  stub(t, prisma.competition, 'findUnique', async () => opts.target);
+
+  const findFirstCalls: any[] = [];
+  stub(t, prisma.teamRegistration, 'findFirst', async (args) => {
+    findFirstCalls.push(args);
+    if (args.where.competitionId) {
+      return opts.duplicate ? { id: 'dup-reg' } : null;
+    }
+    return opts.otherDivision ? { competition: opts.otherDivision } : null;
+  });
+
+  stub(t, prisma.teamBlock, 'findFirst', async () => null);
+  stub(t, prisma.match, 'findMany', async () => opts.matches ?? []);
+  const deletedMatchEvents = stub(t, prisma.matchEvent, 'deleteMany', async () => ({ count: 0 }));
+  const deletedMatches = stub(t, prisma.match, 'deleteMany', async () => ({ count: (opts.matches ?? []).length }));
+  const updatedTies = stub(t, prisma.knockoutTie, 'updateMany', async () => ({ count: 0 }));
+  const deletedTransfers = stub(t, prisma.transfer, 'deleteMany', async () => ({ count: 0 }));
+  const resetStats = stub(t, prisma.playerSeasonStats, 'updateMany', async () => ({ count: 0 }));
+  const updatedRoster = stub(t, prisma.rosterEntry, 'updateMany', async () => ({ count: 0 }));
+  const updatedReg = stub(t, prisma.teamRegistration, 'update', async ({ where, data }) => ({
+    id: where.id,
+    teamId: opts.reg.teamId,
+    ...data,
+    team: { id: opts.reg.teamId, name: 'Club Demo', logoUrl: null },
+    competition: opts.target
+      ? {
+          id: opts.target.id,
+          name: opts.target.name,
+          editionId: opts.target.editionId,
+          ageGroup: opts.target.ageGroup,
+          kind: opts.target.kind,
+        }
+      : null,
+  }));
+
+  const createdClaims: any[] = [];
+  stub(t, prisma.playerClub, 'findUnique', async () =>
+    opts.heldByOtherTeam
+      ? {
+          id: 'hold-1',
+          teamId: 'other-team',
+          team: { name: 'Rival FC' },
+          player: { firstName: 'Carlos', lastName: 'Gomez' },
+        }
+      : null,
+  );
+  stub(t, prisma.playerClub, 'create', async ({ data }) => {
+    createdClaims.push(data);
+    return data;
+  });
+
+  return {
+    findFirstCalls,
+    deletedMatchEvents,
+    deletedMatches,
+    updatedTies,
+    deletedTransfers,
+    resetStats,
+    updatedRoster,
+    updatedReg,
+    createdClaims,
+  };
+};
+
+test('reassigning an adult division excludes source registration from conflict check and resets group/outcome', async (t) => {
+  const state = setupReassign(t, {
+    reg: {
+      id: 'reg-1',
+      teamId: 'club-1',
+      competitionId: 'primera',
+      status: 'ACTIVE',
+      competition: {
+        id: 'primera',
+        name: 'Primera División',
+        editionId,
+        kind: 'LEAGUE_DIVISION',
+        ageGroup: 'ADULT',
+        leagueSystemId: 'adult-league',
+      },
+      roster: [{ id: 're-1', playerId: 'p-1', status: 'ACTIVE' }],
+    },
+    target: {
+      id: 'segunda',
+      name: 'Segunda División',
+      editionId,
+      kind: 'LEAGUE_DIVISION',
+      ageGroup: 'ADULT',
+      leagueSystemId: 'adult-league',
+      requiresAdminEligibility: false,
+    },
+  });
+
+  const result = await competitionsService.reassignRegistration('reg-1', 'segunda');
+  assert.equal(result.competitionId, 'segunda');
+  assert.equal(result.previousCompetitionId, 'primera');
+  assert.equal(result.preservedPlayers, 1);
+  assert.equal(result.clearedMatches, 0);
+  const updateArgs = state.updatedReg.mock.calls[0].arguments[0];
+  assert.equal(updateArgs.data.groupId, null);
+  assert.equal(updateArgs.data.outcome, 'NONE');
+  assert.equal(updateArgs.data.outcomeNote, null);
+  const divisionCheck = state.findFirstCalls[1];
+  assert.deepEqual(divisionCheck.where.id, { not: 'reg-1' });
+  assert.equal(state.updatedRoster.mock.callCount(), 1);
+});
+
+test('reassigning a cup registration to an adult division rejects when club already holds a division', async (t) => {
+  setupReassign(t, {
+    reg: {
+      id: 'reg-cup',
+      teamId: 'club-1',
+      competitionId: 'copa',
+      status: 'ACTIVE',
+      competition: {
+        id: 'copa',
+        name: 'Copa',
+        editionId,
+        kind: 'CUP',
+        ageGroup: 'ADULT',
+        leagueSystemId: null,
+      },
+      roster: [],
+    },
+    target: {
+      id: 'segunda',
+      name: 'Segunda División',
+      editionId,
+      kind: 'LEAGUE_DIVISION',
+      ageGroup: 'ADULT',
+      leagueSystemId: 'adult-league',
+      requiresAdminEligibility: false,
+    },
+    otherDivision: { name: 'Primera', division: 'Primera División', divisionLevel: 1 },
+  });
+
+  await assert.rejects(competitionsService.reassignRegistration('reg-cup', 'segunda'), {
+    code: 'ALREADY_IN_DIVISION',
+  });
+});
+
+test('reassigning a youth registration skips league division limits even when club has other youth and adult teams', async (t) => {
+  const state = setupReassign(t, {
+    reg: {
+      id: 'reg-sub15',
+      teamId: 'club-1',
+      competitionId: 'sub15',
+      status: 'ACTIVE',
+      competition: {
+        id: 'sub15',
+        name: 'Sub-15',
+        editionId,
+        kind: 'STANDALONE_LEAGUE',
+        ageGroup: 'YOUTH',
+        leagueSystemId: null,
+      },
+      roster: [
+        { id: 're-1', playerId: 'p-1', status: 'ACTIVE' },
+        { id: 're-2', playerId: 'p-2', status: 'ACTIVE' },
+      ],
+    },
+    target: {
+      id: 'sub17',
+      name: 'Sub-17',
+      editionId,
+      kind: 'STANDALONE_LEAGUE',
+      ageGroup: 'YOUTH',
+      leagueSystemId: null,
+      requiresAdminEligibility: false,
+    },
+    otherDivision: { name: 'Primera', division: 'Primera División', divisionLevel: 1 },
+  });
+
+  const result = await competitionsService.reassignRegistration('reg-sub15', 'sub17');
+  assert.equal(result.competitionId, 'sub17');
+  assert.equal(result.preservedPlayers, 2);
+  // Only the duplicate (teamId, competitionId) check runs; no division-exclusivity query.
+  assert.equal(state.findFirstCalls.length, 1);
+  assert.equal(state.createdClaims.length, 0);
+});
+
+test('reassigning to same or already-registered competition is rejected', async (t) => {
+  setupReassign(t, {
+    reg: {
+      id: 'reg-1',
+      teamId: 'club-1',
+      competitionId: 'sub15',
+      status: 'ACTIVE',
+      competition: {
+        id: 'sub15',
+        name: 'Sub-15',
+        editionId,
+        kind: 'STANDALONE_LEAGUE',
+        ageGroup: 'YOUTH',
+        leagueSystemId: null,
+      },
+      roster: [],
+    },
+    target: {
+      id: 'sub17',
+      name: 'Sub-17',
+      editionId,
+      kind: 'STANDALONE_LEAGUE',
+      ageGroup: 'YOUTH',
+      leagueSystemId: null,
+      requiresAdminEligibility: false,
+    },
+    duplicate: true,
+  });
+
+  await assert.rejects(competitionsService.reassignRegistration('reg-1', 'sub15'), {
+    code: 'SAME_COMPETITION',
+  });
+  await assert.rejects(competitionsService.reassignRegistration('reg-1', 'sub17'), {
+    code: 'ALREADY_REGISTERED',
+  });
+});
+
+test('cross-section reassignment claims player holds in target section and rejects on PLAYER_HELD', async (t) => {
+  const okState = setupReassign(t, {
+    reg: {
+      id: 'reg-1',
+      teamId: 'club-1',
+      competitionId: 'adult-league-comp',
+      status: 'ACTIVE',
+      competition: {
+        id: 'adult-league-comp',
+        name: 'Libre',
+        editionId,
+        kind: 'STANDALONE_LEAGUE',
+        ageGroup: 'ADULT',
+        leagueSystemId: null,
+      },
+      roster: [
+        { id: 're-1', playerId: 'p-1', status: 'ACTIVE' },
+        { id: 're-2', playerId: 'p-2', status: 'INACTIVE' },
+      ],
+    },
+    target: {
+      id: 'sub17',
+      name: 'Sub-17',
+      editionId,
+      kind: 'STANDALONE_LEAGUE',
+      ageGroup: 'YOUTH',
+      leagueSystemId: null,
+      requiresAdminEligibility: true,
+    },
+  });
+
+  await competitionsService.reassignRegistration('reg-1', 'sub17');
+  assert.deepEqual(okState.createdClaims, [{ playerId: 'p-1', teamId: 'club-1', ageGroup: 'YOUTH' }]);
+  assert.equal(okState.updatedRoster.mock.callCount(), 0);
+
+  setupReassign(t, {
+    reg: {
+      id: 'reg-1',
+      teamId: 'club-1',
+      competitionId: 'adult-league-comp',
+      status: 'ACTIVE',
+      competition: {
+        id: 'adult-league-comp',
+        name: 'Libre',
+        editionId,
+        kind: 'STANDALONE_LEAGUE',
+        ageGroup: 'ADULT',
+        leagueSystemId: null,
+      },
+      roster: [{ id: 're-1', playerId: 'p-1', status: 'ACTIVE' }],
+    },
+    target: {
+      id: 'sub17',
+      name: 'Sub-17',
+      editionId,
+      kind: 'STANDALONE_LEAGUE',
+      ageGroup: 'YOUTH',
+      leagueSystemId: null,
+      requiresAdminEligibility: false,
+    },
+    heldByOtherTeam: true,
+  });
+
+  await assert.rejects(competitionsService.reassignRegistration('reg-1', 'sub17'), {
+    code: 'PLAYER_HELD',
+  });
+});
+
+test('reassigning with finished matches clears matches/events, nulls knockout ties, and resets season stats', async (t) => {
+  const state = setupReassign(t, {
+    reg: {
+      id: 'reg-1',
+      teamId: 'club-1',
+      competitionId: 'sub15',
+      status: 'ACTIVE',
+      competition: {
+        id: 'sub15',
+        name: 'Sub-15',
+        editionId,
+        kind: 'STANDALONE_LEAGUE',
+        ageGroup: 'YOUTH',
+        leagueSystemId: null,
+      },
+      roster: [{ id: 're-1', playerId: 'p-1', status: 'ACTIVE' }],
+    },
+    target: {
+      id: 'sub17',
+      name: 'Sub-17',
+      editionId: 'other-edition',
+      kind: 'STANDALONE_LEAGUE',
+      ageGroup: 'YOUTH',
+      leagueSystemId: null,
+      requiresAdminEligibility: false,
+    },
+    matches: [{ id: 'm-1', status: 'FINISHED' }],
+  });
+
+  const result = await competitionsService.reassignRegistration('reg-1', 'sub17');
+  assert.equal(result.clearedMatches, 1);
+  assert.equal(state.deletedMatchEvents.mock.callCount(), 1);
+  assert.equal(state.deletedMatches.mock.callCount(), 1);
+  assert.equal(state.updatedTies.mock.callCount(), 3);
+  assert.equal(state.deletedTransfers.mock.callCount(), 1);
+  assert.equal(state.resetStats.mock.callCount(), 1);
+  assert.deepEqual(state.resetStats.mock.calls[0].arguments[0].data, {
+    matchesPlayed: 0,
+    goals: 0,
+    assists: 0,
+    yellowCards: 0,
+    redCards: 0,
+    minutesPlayed: 0,
+  });
 });

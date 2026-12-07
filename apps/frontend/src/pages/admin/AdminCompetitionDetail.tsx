@@ -1,5 +1,6 @@
 import { Box, Grid2 as Grid, Card, Stack, Typography, Chip, Button, Tabs, Tab, Avatar, TextField, MenuItem, Alert, IconButton, Tooltip } from '@mui/material';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import SwapHorizRounded from '@mui/icons-material/SwapHorizRounded';
 import { AppModal } from '@/components/ui/AppModal';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
@@ -18,6 +19,7 @@ import { StatCard } from '@/components/ui/StatCard';
 import { StandingsTable } from '@/components/sport/StandingsTable';
 import { MatchCard } from '@/components/sport/MatchCard';
 import { RosterEditor } from '@/components/sport/RosterEditor';
+import { ReassignRegistrationModal, type ReassignRegistrationTarget } from '@/components/sport/ReassignRegistrationModal';
 import { AppDrawer } from '@/components/ui/AppDrawer';
 import { ROUTES } from '@/routes/routes';
 import { getStatusLabel } from '@/utils/statusLabels';
@@ -64,6 +66,7 @@ const AdminCompetitionDetail: React.FC = () => {
   const removeRegistration = useRemoveRegistration();
   // Equipo pendiente de quitar de esta competiciÃ³n. Pide confirmaciÃ³n.
   const [pendingRemoval, setPendingRemoval] = useState<{ id: string; teamName: string } | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<ReassignRegistrationTarget | null>(null);
 
   const confirmRemoval = async () => {
     if (!pendingRemoval) return;
@@ -189,6 +192,22 @@ const AdminCompetitionDetail: React.FC = () => {
                         <Typography variant="caption" color="text.secondary">{r.roster?.length ?? 0} jugadores</Typography>
                       </Box>
                       <StatusBadge status={r.status} />
+                      <Tooltip title="Cambiar de torneo o categoría">
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          aria-label={`Cambiar ${r.team?.name ?? 'equipo'} de competición`}
+                          onClick={() =>
+                            setReassignTarget({
+                              teamId: r.teamId ?? r.team?.id,
+                              teamName: r.team?.name ?? 'el equipo',
+                              registrationId: r.id,
+                            })
+                          }
+                        >
+                          <SwapHorizRounded fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
                       <Tooltip title="Quitar de esta competiciÃ³n">
                         <IconButton
                           size="small"
@@ -323,6 +342,7 @@ const AdminCompetitionDetail: React.FC = () => {
           </Stack>
         )}
       </AppModal>
+      <ReassignRegistrationModal target={reassignTarget} onClose={() => setReassignTarget(null)} />
     </Box>
   );
 };

@@ -3,8 +3,21 @@ import { AppError } from '@/utils/app-error';
 import { MESSAGES } from '@/config/constants';
 import { purgeCompetitions, purgeRegistrations, CASCADE_TX } from '@/utils/cascade.util';
 import { trashService } from '@/modules/trash/trash.service';
+import { claimPlayer } from '@/modules/players/player-clubs';
+import { emitMatchListChanged } from '@/lib/socket';
 import { Prisma, type CompetitionAgeGroup, type CompetitionKind } from '@prisma/client';
 import type { CreateCompetitionDto } from './competitions.schema';
+
+/** Nombre del escalón dentro del sistema de liga. El 1 está por encima del 2. */
+const DIVISION_NAMES: Record<number, string> = {
+  1: 'Primera División',
+  2: 'Segunda División',
+  3: 'Tercera División',
+  4: 'Cuarta División',
+};
+
+const divisionName = (level: number | null) =>
+  level == null ? null : (DIVISION_NAMES[level] ?? `División ${level}`);
 
 /**
  * Devuelve el sistema de liga de una edición, creándolo si todavía no existe.
@@ -198,7 +211,13 @@ export const competitionsService = {
         leagueSystem: { include: { divisions: { orderBy: { divisionLevel: 'asc' } } } },
         sourceLeagueSystem: { include: { divisions: { orderBy: { divisionLevel: 'asc' } } } },
         groups: { include: { registrations: { include: { team: true } } } },
-        registrations: { include: { team: true, roster: { include: { player: true } } } },
+        registrations: {
+          include: {
+            team: true,
+            roster: { include: { player: true } },
+            _count: { select: { homeMatches: true, awayMatches: true } },
+          },
+        },
       },
     });
     if (!c) throw new AppError(404, MESSAGES.notFound, 'NOT_FOUND');
@@ -359,5 +378,226 @@ export const competitionsService = {
       data: { outcome, outcomeNote: outcomeNote ?? null },
       include: { team: true, competition: { select: { id: true, name: true } } },
     });
+  },
+
+  /**
+   * Reasigna una inscripción existente a otra competición o categoría,
+   * conservando la plantilla y limpiando partidos/llaves de la competición origen.
+   */
+  reassignRegistration: async (registrationId: string, targetCompetitionId: string) => {
+    let result: Awaited<ReturnType<typeof run>>;
+    async function run() {
+      return prisma.$transaction(
+        async (tx: Prisma.TransactionClient) => {
+          const reg = await tx.teamRegistration.findUnique({
+            where: { id: registrationId },
+            include: {
+              team: { select: { id: true, name: true, logoUrl: true } },
+              competition: {
+                select: {
+                  id: true,
+                  name: true,
+                  editionId: true,
+                  kind: true,
+                  ageGroup: true,
+                  leagueSystemId: true,
+                },
+              },
+              roster: { select: { id: true, playerId: true, status: true } },
+            },
+          });
+          if (!reg) throw new AppError(404, MESSAGES.notFound, 'NOT_FOUND');
+          if (reg.competitionId === targetCompetitionId) {
+            throw new AppError(422, 'El equipo ya está en esta competición', 'SAME_COMPETITION');
+          }
+
+          const target = await tx.competition.findUnique({
+            where: { id: targetCompetitionId },
+            select: {
+              id: true,
+              name: true,
+              editionId: true,
+              kind: true,
+              ageGroup: true,
+              leagueSystemId: true,
+              requiresAdminEligibility: true,
+            },
+          });
+          if (!target) throw new AppError(404, MESSAGES.notFound, 'NOT_FOUND');
+
+          const already = await tx.teamRegistration.findFirst({
+            where: { teamId: reg.teamId, competitionId: targetCompetitionId },
+            select: { id: true },
+          });
+          if (already) throw new AppError(409, MESSAGES.alreadyRegistered, 'ALREADY_REGISTERED');
+
+          const targetBlock = await tx.teamBlock.findFirst({
+            where: {
+              teamId: reg.teamId,
+              competitionId: targetCompetitionId,
+              scope: 'COMPETITION',
+              active: true,
+            },
+            select: { id: true },
+          });
+          const sourceBlock =
+            reg.status === 'INACTIVE'
+              ? await tx.teamBlock.findFirst({
+                  where: {
+                    teamId: reg.teamId,
+                    competitionId: reg.competitionId,
+                    scope: 'COMPETITION',
+                    active: true,
+                  },
+                  select: { id: true },
+                })
+              : null;
+          const nextStatus = targetBlock ? 'INACTIVE' : sourceBlock ? 'ACTIVE' : reg.status;
+
+          if (target.kind === 'LEAGUE_DIVISION' && nextStatus === 'ACTIVE') {
+            const inDivision = await tx.teamRegistration.findFirst({
+              where: {
+                id: { not: registrationId },
+                teamId: reg.teamId,
+                status: 'ACTIVE',
+                outcome: { not: 'WITHDRAWN' },
+                competition: {
+                  editionId: target.editionId,
+                  ageGroup: target.ageGroup,
+                  leagueSystemId: target.leagueSystemId,
+                  kind: 'LEAGUE_DIVISION',
+                },
+              },
+              select: {
+                competition: { select: { name: true, division: true, divisionLevel: true } },
+              },
+            });
+            if (inDivision) {
+              const c = inDivision.competition;
+              const where = divisionName(c.divisionLevel) ?? c.division ?? c.name;
+              throw new AppError(
+                409,
+                `El equipo ya está en ${where}. ${MESSAGES.alreadyInDivision}`,
+                'ALREADY_IN_DIVISION',
+              );
+            }
+          }
+
+          const activeRoster = reg.roster.filter((r) => r.status === 'ACTIVE');
+          if (reg.competition.ageGroup !== target.ageGroup) {
+            for (const entry of activeRoster) {
+              await claimPlayer(tx, entry.playerId, reg.teamId, target.ageGroup);
+            }
+          }
+
+          const matches = await tx.match.findMany({
+            where: {
+              OR: [{ homeRegistrationId: registrationId }, { awayRegistrationId: registrationId }],
+            },
+            select: { id: true, status: true },
+          });
+          const matchIds = matches.map((m) => m.id);
+          if (matchIds.length > 0) {
+            await tx.matchEvent.deleteMany({
+              where: {
+                OR: [{ matchId: { in: matchIds } }, { teamRegistrationId: registrationId }],
+              },
+            });
+            await tx.match.deleteMany({ where: { id: { in: matchIds } } });
+          } else {
+            await tx.matchEvent.deleteMany({ where: { teamRegistrationId: registrationId } });
+          }
+
+          await tx.knockoutTie.updateMany({
+            where: { homeRegistrationId: registrationId },
+            data: { homeRegistrationId: null },
+          });
+          await tx.knockoutTie.updateMany({
+            where: { awayRegistrationId: registrationId },
+            data: { awayRegistrationId: null },
+          });
+          await tx.knockoutTie.updateMany({
+            where: { winnerRegistrationId: registrationId },
+            data: { winnerRegistrationId: null },
+          });
+
+          if (reg.competition.editionId !== target.editionId) {
+            await tx.transfer.deleteMany({
+              where: {
+                OR: [{ fromRegistrationId: registrationId }, { toRegistrationId: registrationId }],
+              },
+            });
+          }
+
+          if (reg.roster.length > 0 && matches.some((m) => m.status === 'FINISHED')) {
+            await tx.playerSeasonStats.updateMany({
+              where: { rosterEntryId: { in: reg.roster.map((r) => r.id) } },
+              data: {
+                matchesPlayed: 0,
+                goals: 0,
+                assists: 0,
+                yellowCards: 0,
+                redCards: 0,
+                minutesPlayed: 0,
+              },
+            });
+          }
+
+          if (!target.requiresAdminEligibility && activeRoster.length > 0) {
+            await tx.rosterEntry.updateMany({
+              where: { id: { in: activeRoster.map((r) => r.id) } },
+              data: { eligibilityApproved: true },
+            });
+          }
+
+          const updated = await tx.teamRegistration.update({
+            where: { id: registrationId },
+            data: {
+              competitionId: targetCompetitionId,
+              groupId: null,
+              outcome: 'NONE',
+              outcomeNote: null,
+              status: nextStatus,
+            },
+            include: {
+              team: true,
+              competition: {
+                select: { id: true, name: true, editionId: true, ageGroup: true, kind: true },
+              },
+            },
+          });
+
+          return {
+            ...updated,
+            previousCompetitionId: reg.competitionId,
+            previousCompetitionName: reg.competition.name,
+            clearedMatches: matchIds.length,
+            preservedPlayers: activeRoster.length,
+          };
+        },
+        { ...CASCADE_TX, isolationLevel: 'Serializable' },
+      );
+    }
+
+    try {
+      result = await run();
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new AppError(409, MESSAGES.alreadyRegistered, 'ALREADY_REGISTERED');
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new AppError(
+          409,
+          'La inscripción cambió mientras guardabas. Vuelve a intentarlo',
+          'REGISTRATION_CHANGED',
+        );
+      }
+      throw error;
+    }
+
+    if (result.clearedMatches > 0) {
+      emitMatchListChanged();
+    }
+    return result;
   },
 };

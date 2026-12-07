@@ -154,6 +154,7 @@ export const teamsService = {
       include: {
         competition: { include: { edition: { select: { id: true, name: true, year: true } } } },
         roster: { include: { player: true, stats: true } },
+        _count: { select: { homeMatches: true, awayMatches: true } },
       },
     }),
 

@@ -53,10 +53,30 @@ export interface CompetitionSummary {
 export interface CompetitionDetail extends Competition {
   registrations: Array<{
     id: string;
+    teamId?: string;
     status: string;
     team: { id: string; name: string; logoUrl: string | null };
     roster: Array<{ id: string }>;
+    _count?: { homeMatches: number; awayMatches: number };
   }>;
+}
+
+export interface ReassignRegistrationResult {
+  id: string;
+  teamId: string;
+  competitionId: string;
+  status: string;
+  previousCompetitionId: string;
+  previousCompetitionName: string;
+  clearedMatches: number;
+  preservedPlayers: number;
+  competition: {
+    id: string;
+    name: string;
+    editionId: string;
+    ageGroup: 'ADULT' | 'YOUTH';
+    kind: Competition['kind'];
+  };
 }
 
 export const competitionsApi = {
@@ -79,6 +99,12 @@ export const competitionsApi = {
       outcome,
       outcomeNote,
     })).data.data,
+  /** Reasigna una inscripción existente a otra competición o categoría, conservando la plantilla. */
+  reassignRegistration: async (
+    registrationId: string,
+    competitionId: string,
+  ): Promise<ReassignRegistrationResult> =>
+    (await api.patch(`/competitions/registrations/${registrationId}/competition`, { competitionId })).data.data,
   /** Quita un equipo de esta competiciÃ³n: borra su inscripciÃ³n, plantilla y partidos aquÃ­. */
   removeRegistration: async (registrationId: string): Promise<{ id: string }> =>
     (await api.delete(`/competitions/registrations/${registrationId}`)).data.data,

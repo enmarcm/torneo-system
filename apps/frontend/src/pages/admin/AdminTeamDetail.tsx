@@ -5,6 +5,7 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import PersonRounded from '@mui/icons-material/PersonRounded';
 import SportsSoccerRounded from '@mui/icons-material/SportsSoccerRounded';
 import EmojiEventsRounded from '@mui/icons-material/EmojiEventsRounded';
+import SwapHorizRounded from '@mui/icons-material/SwapHorizRounded';
 import { useParams, useNavigate } from 'react-router-dom';
 import { historyApi, type HistoryFilters } from '@/api/history.api';
 import type { PlayerHold } from '@/api/players.api';
@@ -20,6 +21,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { AppDrawer } from '@/components/ui/AppDrawer';
 import { RosterEditor } from '@/components/sport/RosterEditor';
+import { ReassignRegistrationModal, type ReassignRegistrationTarget } from '@/components/sport/ReassignRegistrationModal';
 import { HistoryControls } from '@/components/sport/HistoryControls';
 import { HistoryMatches } from '@/components/sport/HistoryMatches';
 import { formatDate } from '@/utils/formatDate';
@@ -31,6 +33,7 @@ const AdminTeamDetail: React.FC = () => {
   const [rosterOf, setRosterOf] = useState<{ id: string; label: string; max: number } | null>(null);
   const [rosterPage, setRosterPage] = useState(0);
   const [releasing, setReleasing] = useState<ReleaseTarget | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<ReassignRegistrationTarget | null>(null);
   const holdsQuery = usePlayerHoldsQuery(id, !!id);
   const query = useQuery({ queryKey: ['history', 'team', id, filters], queryFn: () => historyApi.team(id!, filters), enabled: !!id, staleTime: 15000 });
   if (query.isPending) return <PageLoader />;
@@ -80,7 +83,14 @@ const AdminTeamDetail: React.FC = () => {
       { key: 'results', label: 'G / E / P', align: 'right', render: (r) => `${r.totals.wins} / ${r.totals.draws} / ${r.totals.losses}` },
       { key: 'goals', label: 'GF / GC', align: 'right', render: (r) => `${r.totals.goalsFor} / ${r.totals.goalsAgainst}` },
       { key: 'roster', label: 'Plantilla', render: (r) => <Button onClick={() => setRosterOf({ id: r.id, label: `${r.competition.name} · ${r.competition.edition.name}`, max: r.competition.maxPlayers })}>Consultar / editar</Button> },
-    ]} />
+    ]}
+      actions={[{
+        label: 'Cambiar torneo / categoría',
+        icon: <SwapHorizRounded fontSize="small" />,
+        color: 'primary',
+        onClick: (r) => setReassignTarget({ teamId: team.id, teamName: team.name, registrationId: r.id }),
+      }]}
+    />
     <Typography variant="h4" sx={{ mt: 4, mb: 2 }}>Jugadores por torneo</Typography>
     <DataTable rows={historicalPlayers.slice(rosterPage * 25, (rosterPage + 1) * 25)} getRowKey={(r) => r.id}
       emptyTitle="Sin jugadores inscritos" emptyDescription="No hay plantillas en el periodo seleccionado." columns={[
@@ -96,6 +106,7 @@ const AdminTeamDetail: React.FC = () => {
     <AppDrawer open={!!rosterOf} onClose={() => setRosterOf(null)} title="Plantilla del torneo" subtitle={rosterOf?.label}>
       {rosterOf && <RosterEditor registrationId={rosterOf.id} maxPlayers={rosterOf.max} />}
     </AppDrawer>
+    <ReassignRegistrationModal target={reassignTarget} onClose={() => setReassignTarget(null)} />
   </Box>;
 };
 export default AdminTeamDetail;

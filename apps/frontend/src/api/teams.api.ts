@@ -19,6 +19,7 @@ export interface TeamRegistrationWithRoster {
   status: string;
   /** Ascenso / descenso / no participa. "No participa" libera al equipo de su división. */
   outcome: 'NONE' | 'PROMOTED' | 'RELEGATED' | 'WITHDRAWN';
+  _count?: { homeMatches: number; awayMatches: number };
   /*
     El backend hace `include` de la competición entera, así que estos campos ya
     viajaban; el tipo los recortaba y por eso los selectores del panel de equipo

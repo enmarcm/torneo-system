@@ -5,6 +5,7 @@ import SearchRounded from '@mui/icons-material/SearchRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
 import VisibilityRounded from '@mui/icons-material/VisibilityRounded';
 import PlaylistAddRounded from '@mui/icons-material/PlaylistAddRounded';
+import SwapHorizRounded from '@mui/icons-material/SwapHorizRounded';
 import PowerSettingsNewRounded from '@mui/icons-material/PowerSettingsNewRounded';
 import BlockRounded from '@mui/icons-material/BlockRounded';
 import DeleteForeverRounded from '@mui/icons-material/DeleteForeverRounded';
@@ -29,6 +30,7 @@ import {
 import { getStatusLabel, getStatusColor } from '@/utils/statusLabels';
 import { extractErrorMessage } from '@/api/axios';
 import { useToast } from '@/hooks/common/useToast';
+import { ReassignRegistrationModal, type ReassignRegistrationTarget } from '@/components/sport/ReassignRegistrationModal';
 import { conflictsWithSelectedDivision, divisionSystemKey, registerSelectedCompetitions } from '@/utils/batchRegistrations';
 
 
@@ -70,6 +72,7 @@ const AdminTeams: React.FC = () => {
   const [editForm, setEditForm] = useState({ name: '', logoUrl: '' });
   const [deletingTeam, setDeletingTeam] = useState<Team | null>(null);
   const [purgingTeam, setPurgingTeam] = useState<Team | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<ReassignRegistrationTarget | null>(null);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -237,6 +240,11 @@ const AdminTeams: React.FC = () => {
       label: 'Inscribir en competición',
       icon: <PlaylistAddRounded fontSize="small" />,
       onClick: (t) => { setRegistrationFailures([]); setRegOpen({ team: t, competitionIds: [] }); },
+    },
+    {
+      label: 'Cambiar torneo / categoría',
+      icon: <SwapHorizRounded fontSize="small" />,
+      onClick: (t) => setReassignTarget({ teamId: t.id, teamName: t.name }),
     },
     {
       label: (t) => (t.status === 'ACTIVE' ? 'Desactivar' : 'Activar'),
@@ -459,6 +467,7 @@ const AdminTeams: React.FC = () => {
         confirmLabel="Eliminar definitivamente"
         loading={deleteTeam.isPending}
       />
+      <ReassignRegistrationModal target={reassignTarget} onClose={() => setReassignTarget(null)} />
     </Box>
   );
 };

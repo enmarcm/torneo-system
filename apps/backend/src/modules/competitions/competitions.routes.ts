@@ -9,6 +9,7 @@ import {
   updateCompetitionSchema,
   competitionStatusSchema,
   registrationOutcomeSchema,
+  reassignRegistrationSchema,
 } from './competitions.schema';
 import { MEDIA_FIELDS, MEDIA_ROLES } from '@/config/roles';
 
@@ -49,6 +50,14 @@ competitionsRouter.patch(
   validate(registrationOutcomeSchema),
   audit('OUTCOME', 'TeamRegistration'),
   competitionsController.setRegistrationOutcome,
+);
+competitionsRouter.patch(
+  '/registrations/:registrationId/competition',
+  authMiddleware,
+  requireRole('ADMIN'),
+  validate(reassignRegistrationSchema),
+  audit('REASSIGN', 'TeamRegistration'),
+  competitionsController.reassignRegistration,
 );
 /* Quita un equipo de esta competiciÃ³n, sin tocar el club ni sus otras inscripciones. */
 competitionsRouter.delete(

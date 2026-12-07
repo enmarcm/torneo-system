@@ -39,4 +39,8 @@ export const registrationOutcomeSchema = z.object({
   outcomeNote: z.string().optional(),
 });
 
+export const reassignRegistrationSchema = z.object({
+  competitionId: z.string().uuid(),
+});
+
 export type CreateCompetitionDto = z.infer<typeof createCompetitionSchema>;

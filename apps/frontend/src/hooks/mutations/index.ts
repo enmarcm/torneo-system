@@ -447,6 +447,29 @@ export const useRemoveRegistration = () => {
       ]),
   });
 };
+export const useReassignRegistration = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ registrationId, competitionId }: { registrationId: string; competitionId: string }) =>
+      competitionsApi.reassignRegistration(registrationId, competitionId),
+    onSuccess: () =>
+      invalidate(qc, [
+        ['competitions'],
+        ['public', 'competitions'],
+        ['public', 'registrations'],
+        ['standings'],
+        ['public', 'standings'],
+        ['teams'],
+        ['public', 'teams'],
+        ['matches'],
+        ['public', 'matches'],
+        ['bracket'],
+        ['roster'],
+        ['players'],
+        ['dashboard'],
+      ]),
+  });
+};
 export const useCreateMatchEvent = () => {
   const qc = useQueryClient();
   return useMutation({
