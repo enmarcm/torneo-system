@@ -1,4 +1,4 @@
-import { Box, Grid2 as Grid, Card, Stack, Typography, Chip, Button, Tabs, Tab, Avatar, TextField, MenuItem, Alert, IconButton, Tooltip } from '@mui/material';
+import { Box, Grid2 as Grid, Card, Stack, Typography, Chip, Button, ButtonBase, Tabs, Tab, Avatar, TextField, MenuItem, Alert, IconButton, Tooltip } from '@mui/material';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import SwapHorizRounded from '@mui/icons-material/SwapHorizRounded';
 import { AppModal } from '@/components/ui/AppModal';
@@ -20,6 +20,7 @@ import { StandingsTable } from '@/components/sport/StandingsTable';
 import { MatchCard } from '@/components/sport/MatchCard';
 import { RosterEditor } from '@/components/sport/RosterEditor';
 import { ReassignRegistrationModal, type ReassignRegistrationTarget } from '@/components/sport/ReassignRegistrationModal';
+import { useTeamQuickInspector } from '@/components/sport/useTeamQuickInspector';
 import { AppDrawer } from '@/components/ui/AppDrawer';
 import { ROUTES } from '@/routes/routes';
 import { getStatusLabel } from '@/utils/statusLabels';
@@ -58,6 +59,7 @@ const OUTCOME_CONFIRM: Record<
 const AdminCompetitionDetail: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const teamInspector = useTeamQuickInspector('admin');
   const [tab, setTab] = useState(0);
   const { data: comp, isLoading } = useCompetitionQuery(id!);
   const { data: standings = [] } = useStandingsQuery(id ?? '');
@@ -153,13 +155,18 @@ const AdminCompetitionDetail: React.FC = () => {
         <Tab label={`Equipos (${compTeams.length})`} icon={<GroupsRounded />} iconPosition="start" />
       </Tabs>
       {tab === 0 && (
-        <>
-          {standings.length === 0 ? (
-            <Card sx={{ p: 3, textAlign: 'center' }}><Typography color="text.secondary">Sin posiciones aún.</Typography></Card>
-          ) : (
-            <StandingsTable rows={standings} onTeamClick={(registrationId, teamName) => setRosterOf({ id: registrationId, teamName })} />
-          )}
-        </>
+        <StandingsTable
+          rows={standings}
+          ghostTeams={compTeams.map((r: any) => ({
+            id: r.teamId ?? r.team?.id,
+            name: r.team?.name ?? '—',
+            logoUrl: r.team?.logoUrl ?? null,
+            registrationId: r.id,
+          }))}
+          onTeamAction={teamInspector.openTeamMenu}
+          competitionId={comp.id}
+          competitionName={comp.name}
+        />
       )}
       {tab === 1 && (
         <>
@@ -168,7 +175,14 @@ const AdminCompetitionDetail: React.FC = () => {
             <Card sx={{ p: 3, textAlign: 'center' }}><Typography color="text.secondary">Sin partidos aún.</Typography></Card>
           ) : (
             <Stack spacing={1.5}>
-              {matches.map((m) => <MatchCard key={m.id} match={m} />)}
+              {matches.map((m) => (
+                <MatchCard
+                  key={m.id}
+                  match={m}
+                  onClick={() => navigate(ROUTES.admin.matchDetail.replace(':id', m.id))}
+                  onTeamClick={teamInspector.openTeamMenu}
+                />
+              ))}
             </Stack>
           )}
         </>
@@ -184,13 +198,43 @@ const AdminCompetitionDetail: React.FC = () => {
                 <Grid size={{ xs: 12, md: 6 }} key={r.id}>
                   <Card sx={{ p: 2.5 }}>
                     <Stack direction="row" alignItems="center" spacing={1.5} useFlexGap flexWrap="wrap">
-                      <Avatar src={r.team?.logoUrl ?? undefined} sx={{ width: 40, height: 40, bgcolor: 'primary.soft', color: 'primary.main' }}>
-                        {r.team?.name?.[0] ?? '?'}
-                      </Avatar>
-                      <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Button onClick={() => setRosterOf({ id: r.id, teamName: r.team?.name ?? 'el equipo' })} sx={{ p: 0, textAlign: 'left', justifyContent: 'flex-start', fontWeight: 600 }}>{r.team?.name ?? '—'}</Button>
-                        <Typography variant="caption" color="text.secondary">{r.roster?.length ?? 0} jugadores</Typography>
-                      </Box>
+                      <ButtonBase
+                        type="button"
+                        aria-label={`Ver opciones de ${r.team?.name ?? 'equipo'}`}
+                        onClick={(e) =>
+                          teamInspector.openTeamMenu({
+                            anchorEl: e.currentTarget,
+                            teamId: r.teamId ?? r.team?.id,
+                            registrationId: r.id,
+                            teamName: r.team?.name ?? '—',
+                            logoUrl: r.team?.logoUrl ?? null,
+                            competitionId: comp.id,
+                            competitionName: comp.name,
+                          })
+                        }
+                        sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 1.5,
+                          flex: 1,
+                          minWidth: 0,
+                          minHeight: 44,
+                          p: 0.5,
+                          m: -0.5,
+                          borderRadius: 1.5,
+                          textAlign: 'left',
+                          '&:hover': { bgcolor: 'action.hover' },
+                          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+                        }}
+                      >
+                        <Avatar src={r.team?.logoUrl ?? undefined} sx={{ width: 40, height: 40, flexShrink: 0, bgcolor: 'primary.soft', color: 'primary.main' }}>
+                          {r.team?.name?.[0] ?? '?'}
+                        </Avatar>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Typography sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{r.team?.name ?? '—'}</Typography>
+                          <Typography variant="caption" color="text.secondary">{r.roster?.length ?? 0} jugadores</Typography>
+                        </Box>
+                      </ButtonBase>
                       <StatusBadge status={r.status} />
                       <Tooltip title="Cambiar de torneo o categoría">
                         <IconButton
@@ -343,6 +387,7 @@ const AdminCompetitionDetail: React.FC = () => {
         )}
       </AppModal>
       <ReassignRegistrationModal target={reassignTarget} onClose={() => setReassignTarget(null)} />
+      {teamInspector.node}
     </Box>
   );
 };

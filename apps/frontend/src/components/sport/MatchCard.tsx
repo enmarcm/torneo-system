@@ -1,4 +1,4 @@
-import { Card, Box, Stack, Typography, Chip, Tooltip } from '@mui/material';
+import { Card, Box, Stack, Typography, Chip, Tooltip, ButtonBase } from '@mui/material';
 import { Crest } from '@/components/ui/Crest';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import PlaceRounded from '@mui/icons-material/PlaceRounded';
@@ -9,10 +9,12 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { formatDateTimeOrPending } from '@/utils/formatDate';
 import { getStatusLabel } from '@/utils/statusLabels';
 import type { Match } from '@/api/matches.api';
+import type { TeamInspectionTarget } from './TeamCompetitionModal';
 
 interface Props {
   match: Match;
   onClick?: () => void;
+  onTeamClick?: (target: TeamInspectionTarget) => void;
   /** Muestra la jornada / ronda arriba a la izquierda. */
   showStage?: boolean;
   /**
@@ -58,6 +60,7 @@ const stageLabel = (match: Match): string | null => {
 export const MatchCard: React.FC<Props> = ({
   match,
   onClick,
+  onTeamClick,
   showStage = true,
   competitionLabel,
   showStatus = true,
@@ -190,33 +193,83 @@ export const MatchCard: React.FC<Props> = ({
         cuatro partidos en la pantalla de un teléfono en vez de dos.
       */}
       <Stack direction="row" alignItems="center" spacing={compact ? 1 : 1.5}>
-        <Stack
-          direction={compact ? 'row' : 'column'}
-          alignItems="center"
-          spacing={compact ? 1 : 0.75}
-          sx={{ flex: 1, minWidth: 0 }}
-        >
-          <Crest
-            alt={match.homeRegistration.team.name}
-            src={match.homeRegistration.team.logoUrl ?? undefined}
-            sx={{
-              width: compact ? 28 : 48,
-              height: compact ? 28 : 48,
-              fontSize: compact ? 12 : undefined,
-              flexShrink: 0,
-              opacity: awayWon ? 0.55 : 1,
-            }}
-          >
-            {match.homeRegistration.team.name[0]}
-          </Crest>
-          <Typography
-            variant="body2"
-            align={compact ? 'left' : 'center'}
-            sx={{ fontWeight: homeWon ? 800 : 600, width: '100%', fontSize: compact ? 13 : undefined, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere', lineHeight: 1.25 }}
-          >
-            {match.homeRegistration.team.name}
-          </Typography>
-        </Stack>
+        {(() => {
+          const homeContent = (
+            <>
+              <Crest
+                alt={match.homeRegistration.team.name}
+                src={match.homeRegistration.team.logoUrl ?? undefined}
+                sx={{
+                  width: compact ? 28 : 48,
+                  height: compact ? 28 : 48,
+                  fontSize: compact ? 12 : undefined,
+                  flexShrink: 0,
+                  opacity: awayWon ? 0.55 : 1,
+                }}
+              >
+                {match.homeRegistration.team.name[0]}
+              </Crest>
+              <Typography
+                variant="body2"
+                align={compact ? 'left' : 'center'}
+                sx={{ fontWeight: homeWon ? 800 : 600, width: '100%', fontSize: compact ? 13 : undefined, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere', lineHeight: 1.25 }}
+              >
+                {match.homeRegistration.team.name}
+              </Typography>
+            </>
+          );
+          if (!onTeamClick) {
+            return (
+              <Stack
+                direction={compact ? 'row' : 'column'}
+                alignItems="center"
+                spacing={compact ? 1 : 0.75}
+                sx={{ flex: 1, minWidth: 0 }}
+              >
+                {homeContent}
+              </Stack>
+            );
+          }
+          return (
+            <ButtonBase
+              type="button"
+              aria-label={`Opciones de ${match.homeRegistration.team.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTeamClick({
+                  anchorEl: e.currentTarget,
+                  teamId: match.homeRegistration.team.id,
+                  registrationId: match.homeRegistration.id,
+                  teamName: match.homeRegistration.team.name,
+                  logoUrl: match.homeRegistration.team.logoUrl,
+                  competitionId: match.competitionId,
+                  competitionName: competitionLabel ?? match.competition?.name,
+                });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+              }}
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 44,
+                p: 0.5,
+                m: -0.5,
+                borderRadius: 1.5,
+                display: 'flex',
+                flexDirection: compact ? 'row' : 'column',
+                alignItems: 'center',
+                justifyContent: compact ? 'flex-start' : 'center',
+                gap: compact ? 1 : 0.75,
+                transition: 'background-color 0.15s ease',
+                '&:hover': { bgcolor: 'action.hover' },
+                '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+              }}
+            >
+              {homeContent}
+            </ButtonBase>
+          );
+        })()}
 
         <Box
           sx={{
@@ -252,33 +305,83 @@ export const MatchCard: React.FC<Props> = ({
           )}
         </Box>
 
-        <Stack
-          direction={compact ? 'row-reverse' : 'column'}
-          alignItems="center"
-          spacing={compact ? 1 : 0.75}
-          sx={{ flex: 1, minWidth: 0 }}
-        >
-          <Crest
-            alt={match.awayRegistration.team.name}
-            src={match.awayRegistration.team.logoUrl ?? undefined}
-            sx={{
-              width: compact ? 28 : 48,
-              height: compact ? 28 : 48,
-              fontSize: compact ? 12 : undefined,
-              flexShrink: 0,
-              opacity: homeWon ? 0.55 : 1,
-            }}
-          >
-            {match.awayRegistration.team.name[0]}
-          </Crest>
-          <Typography
-            variant="body2"
-            align={compact ? 'right' : 'center'}
-            sx={{ fontWeight: awayWon ? 800 : 600, width: '100%', fontSize: compact ? 13 : undefined, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere', lineHeight: 1.25 }}
-          >
-            {match.awayRegistration.team.name}
-          </Typography>
-        </Stack>
+        {(() => {
+          const awayContent = (
+            <>
+              <Crest
+                alt={match.awayRegistration.team.name}
+                src={match.awayRegistration.team.logoUrl ?? undefined}
+                sx={{
+                  width: compact ? 28 : 48,
+                  height: compact ? 28 : 48,
+                  fontSize: compact ? 12 : undefined,
+                  flexShrink: 0,
+                  opacity: homeWon ? 0.55 : 1,
+                }}
+              >
+                {match.awayRegistration.team.name[0]}
+              </Crest>
+              <Typography
+                variant="body2"
+                align={compact ? 'right' : 'center'}
+                sx={{ fontWeight: awayWon ? 800 : 600, width: '100%', fontSize: compact ? 13 : undefined, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere', lineHeight: 1.25 }}
+              >
+                {match.awayRegistration.team.name}
+              </Typography>
+            </>
+          );
+          if (!onTeamClick) {
+            return (
+              <Stack
+                direction={compact ? 'row-reverse' : 'column'}
+                alignItems="center"
+                spacing={compact ? 1 : 0.75}
+                sx={{ flex: 1, minWidth: 0 }}
+              >
+                {awayContent}
+              </Stack>
+            );
+          }
+          return (
+            <ButtonBase
+              type="button"
+              aria-label={`Opciones de ${match.awayRegistration.team.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTeamClick({
+                  anchorEl: e.currentTarget,
+                  teamId: match.awayRegistration.team.id,
+                  registrationId: match.awayRegistration.id,
+                  teamName: match.awayRegistration.team.name,
+                  logoUrl: match.awayRegistration.team.logoUrl,
+                  competitionId: match.competitionId,
+                  competitionName: competitionLabel ?? match.competition?.name,
+                });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+              }}
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 44,
+                p: 0.5,
+                m: -0.5,
+                borderRadius: 1.5,
+                display: 'flex',
+                flexDirection: compact ? 'row-reverse' : 'column',
+                alignItems: 'center',
+                justifyContent: compact ? 'flex-start' : 'center',
+                gap: compact ? 1 : 0.75,
+                transition: 'background-color 0.15s ease',
+                '&:hover': { bgcolor: 'action.hover' },
+                '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+              }}
+            >
+              {awayContent}
+            </ButtonBase>
+          );
+        })()}
       </Stack>
 
       <Stack

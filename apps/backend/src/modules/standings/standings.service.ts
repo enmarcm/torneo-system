@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 
 interface Row {
   registrationId: string;
+  teamId: string;
   teamName: string;
   logoUrl: string | null;
   pj: number;
@@ -112,6 +113,7 @@ export const standingsService = {
     for (const r of regs) {
       table[r.id] = {
         registrationId: r.id,
+        teamId: r.teamId,
         teamName: r.team.name,
         logoUrl: r.team.logoUrl,
         pj: 0,

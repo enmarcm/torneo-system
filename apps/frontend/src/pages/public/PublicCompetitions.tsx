@@ -29,9 +29,8 @@ import { getCompetitionAgeGroup, AGE_GROUP_LABELS } from '@/utils/competitionMet
 import type { Competition } from '@/api/competitions.api';
 import { CompetitionCard } from '@/components/sport/CompetitionCard';
 import { StandingsTable } from '@/components/sport/StandingsTable';
-import { CompetitionRoster } from '@/components/sport/CompetitionRoster';
-import { AppModal } from '@/components/ui/AppModal';
 import { BracketView } from '@/components/sport/BracketView';
+import { useTeamQuickInspector } from '@/components/sport/useTeamQuickInspector';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { AdSlot } from '@/components/ui/AdSlot';
 import { ROUTES } from '@/routes/routes';
@@ -47,6 +46,7 @@ interface PublicGroup {
 const PublicCompetitions: React.FC = () => {
   const navigate = useNavigate();
   const scope = usePublicScope();
+  const teamInspector = useTeamQuickInspector('public');
 
   // Aquí siempre se mira una competición concreta: sin elección, la primera.
   const [selectedAgeGroup, setSelectedAgeGroup] = useState<Competition['ageGroup']>('ADULT');
@@ -54,10 +54,6 @@ const PublicCompetitions: React.FC = () => {
   const sectionCompetitions = scope.competitions.filter((c) => getCompetitionAgeGroup(c) === ageGroup);
   const competition = scope.competition ?? sectionCompetitions[0];
   const cid = competition?.id;
-  const [selectedTeam, setSelectedTeam] = useState<{ registrationId: string; name: string; competitionId: string } | null>(null);
-  const openRoster = (registrationId: string, name: string) => {
-    if (cid) setSelectedTeam({ registrationId, name, competitionId: cid });
-  };
   const isCup = competition?.format === 'GROUPS_KNOCKOUT';
 
   const [view, setView] = useState<View>('table');
@@ -147,7 +143,12 @@ const PublicCompetitions: React.FC = () => {
           {/* El contenido de la pestaña elegida entra con un leve ascenso. */}
           <Box key={activeView} className="llf-rise">
           {activeView === 'bracket' ? (
-            <BracketView rounds={bracket} />
+            <BracketView
+              rounds={bracket}
+              onTeamClick={teamInspector.openTeamMenu}
+              competitionId={cid}
+              competitionName={competition?.name}
+            />
           ) : activeView === 'groups' ? (
             <Grid container spacing={3}>
               <Grid size={{ xs: 12, md: 4 }}>
@@ -185,17 +186,52 @@ const PublicCompetitions: React.FC = () => {
                         </Stack>
                         <Stack spacing={0.5}>
                           {g.registrations.map((r) => (
-                            <Stack key={r.id} direction="row" alignItems="center" spacing={1}>
+                            <ButtonBase
+                              key={r.id}
+                              type="button"
+                              aria-label={`Ver opciones de ${r.team.name}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                teamInspector.openTeamMenu({
+                                  anchorEl: event.currentTarget,
+                                  teamId: r.team.id,
+                                  registrationId: r.id,
+                                  teamName: r.team.name,
+                                  logoUrl: r.team.logoUrl,
+                                  competitionId: cid,
+                                  competitionName: competition?.name,
+                                });
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+                              }}
+                              sx={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'flex-start',
+                                gap: 1,
+                                minHeight: 44,
+                                minWidth: 0,
+                                px: 0.75,
+                                mx: -0.75,
+                                borderRadius: 1.5,
+                                textAlign: 'left',
+                                color: 'primary.main',
+                                overflowWrap: 'anywhere',
+                                '&:hover': { bgcolor: 'action.hover' },
+                                '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+                              }}
+                            >
                               <Crest
                                 src={r.team.logoUrl ?? undefined}
-                                sx={{ width: 20, height: 20, fontSize: 10 }}
+                                sx={{ width: 20, height: 20, fontSize: 10, flexShrink: 0 }}
                               >
                                 {r.team.name[0]}
                               </Crest>
-                              <ButtonBase onClick={(event) => { event.stopPropagation(); openRoster(r.id, r.team.name); }} aria-label={`Ver jugadores de ${r.team.name}`} sx={{ textAlign: 'left', minHeight: 44, minWidth: 0, color: 'primary.main', overflowWrap: 'anywhere' }}>
+                              <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
                                 {r.team.name}
-                              </ButtonBase>
-                            </Stack>
+                              </Typography>
+                            </ButtonBase>
                           ))}
                         </Stack>
                       </Box>
@@ -204,23 +240,35 @@ const PublicCompetitions: React.FC = () => {
                 </Card>
               </Grid>
               <Grid size={{ xs: 12, md: 8 }}>
-                {isLoading ? <MatchLoader /> : <StandingsTable rows={standings} ghostTeams={ghostTeams} onTeamClick={openRoster} />}
+                {isLoading ? (
+                  <MatchLoader />
+                ) : (
+                  <StandingsTable
+                    rows={standings}
+                    ghostTeams={ghostTeams}
+                    onTeamAction={teamInspector.openTeamMenu}
+                    competitionId={cid}
+                    competitionName={competition?.name}
+                  />
+                )}
               </Grid>
             </Grid>
           ) : isLoading ? (
             <MatchLoader />
           ) : (
-            <StandingsTable rows={standings} ghostTeams={ghostTeams} onTeamClick={openRoster} />
+            <StandingsTable
+              rows={standings}
+              ghostTeams={ghostTeams}
+              onTeamAction={teamInspector.openTeamMenu}
+              competitionId={cid}
+              competitionName={competition?.name}
+            />
           )}
           </Box>
         </>
       )}
 
-      {selectedTeam && selectedTeam.competitionId === cid && (
-        <AppModal open onClose={() => setSelectedTeam(null)} title={selectedTeam.name} subtitle={competition?.name} maxWidth={640}>
-          <CompetitionRoster key={selectedTeam.registrationId} registrationId={selectedTeam.registrationId} />
-        </AppModal>
-      )}
+      {teamInspector.node}
       <AdSlot placement="STANDINGS" sx={{ mt: 4 }} />
     </Container>
   );

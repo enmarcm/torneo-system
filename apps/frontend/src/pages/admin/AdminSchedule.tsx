@@ -22,6 +22,7 @@ import { AppModal } from '@/components/ui/AppModal';
 import { useCompetitionsQuery, useMatchesQuery, useMatchesByDayQuery, usePublicRegistrationsQuery, useRosterQuery } from '@/hooks/queries';
 import { useCreateMatch, useUpdateMatch, useDeleteMatch, useStartMatch, useFinishMatch, useCreateMatchEvent, useDrawLeagueFixture, useDrawGroupStage } from '@/hooks/mutations';
 import { MatchCard } from '@/components/sport/MatchCard';
+import { useTeamQuickInspector } from '@/components/sport/useTeamQuickInspector';
 import { formatDateTime } from '@/utils/formatDate';
 import type { Match } from '@/api/matches.api';
 import { extractErrorMessage } from '@/api/axios';
@@ -38,6 +39,7 @@ const DEFAULT_VENUE = 'Colegio de Abogados';
 
 const AdminSchedule: React.FC = () => {
   const navigate = useNavigate();
+  const teamInspector = useTeamQuickInspector('admin');
   const today = dayjs().format('YYYY-MM-DD');
   const [competitionId, setCompetitionId] = useState('');
   const [selectedDate, setSelectedDate] = useState(today);
@@ -341,7 +343,7 @@ const AdminSchedule: React.FC = () => {
 
       {liveMatch && (
         <Box sx={{ mb: 3 }}>
-          <LiveScoreboard match={liveMatch} size="lg" />
+          <LiveScoreboard match={liveMatch} size="lg" onTeamClick={teamInspector.openTeamMenu} />
           {/*
             Un renglón por equipo. Antes eran dos botones sueltos de "gol local"
             y "gol visitante", sin jugador y sin manera de cargar una tarjeta:
@@ -460,7 +462,7 @@ const AdminSchedule: React.FC = () => {
             <Grid container spacing={2}>
               {pendingMatches.map((m) => (
                 <Grid size={{ xs: 12, md: 6, lg: 4 }} key={m.id}>
-                  <MatchCard match={m} onClick={() => manageSchedule ? onOpenEdit(m) : navigate(ROUTES.admin.matchDetail.replace(':id', m.id))} />
+                  <MatchCard match={m} onClick={() => manageSchedule ? onOpenEdit(m) : navigate(ROUTES.admin.matchDetail.replace(':id', m.id))} onTeamClick={teamInspector.openTeamMenu} />
                   <Button size="small" variant="outlined" sx={{ mt: 1 }} onClick={() => navigate(ROUTES.admin.matchDetail.replace(':id', m.id))}>Asistencia</Button>
                 </Grid>
               ))}
@@ -500,6 +502,7 @@ const AdminSchedule: React.FC = () => {
                     <MatchCard
                       match={m}
                       onClick={() => navigate(`/admin/partidos/${m.id}`)}
+                      onTeamClick={teamInspector.openTeamMenu}
                       // Con todas las competiciones a la vez, el nombre del
                       // torneo es lo que distingue un cruce de otro.
                       competitionLabel={
@@ -785,6 +788,7 @@ const AdminSchedule: React.FC = () => {
           </Stack>
         )}
       </AppDrawer>
+      {teamInspector.node}
     </Box>
   );
 };

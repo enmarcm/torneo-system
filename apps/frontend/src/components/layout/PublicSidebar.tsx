@@ -195,7 +195,10 @@ export const PublicSidebar: React.FC<Props> = ({ onNavigate, onClose }) => {
       <List ref={listRef} sx={{ position: 'relative', flex: 1, px: 1.25, py: 1.5 }}>
         <RailIndicator containerRef={listRef} deps={[pathname]} />
         {PUBLIC_NAV.map((item) => {
-          const isActive = pathname === item.to;
+          const isActive =
+            item.to === ROUTES.public.home
+              ? pathname === item.to
+              : pathname === item.to || pathname.startsWith(`${item.to}/`);
           const soon = isComingSoon(item.to);
           // Una sección pendiente no anuncia partidos: el contador solo va en la que funciona.
           const isLiveItem = !soon && item.to === ROUTES.public.live && liveCount > 0;

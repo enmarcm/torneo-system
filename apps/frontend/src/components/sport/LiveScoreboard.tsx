@@ -1,4 +1,4 @@
-import { Card, Box, Typography, Stack } from '@mui/material';
+import { Card, Box, Typography, Stack, ButtonBase } from '@mui/material';
 import SportsSoccerRounded from '@mui/icons-material/SportsSoccerRounded';
 import StyleRounded from '@mui/icons-material/StyleRounded';
 import SwapHorizRounded from '@mui/icons-material/SwapHorizRounded';
@@ -12,14 +12,16 @@ import { formatTime, formatDateTimeOrPending, UNSCHEDULED_LABEL } from '@/utils/
 import { getCompetitionShortLabel } from '@/utils/competitionMeta';
 import { joinMatchRoom, leaveMatchRoom, getSocket } from '@/lib/socket';
 import type { Match, MatchEvent } from '@/api/matches.api';
+import type { TeamInspectionTarget } from './TeamCompetitionModal';
 
 interface Props {
   match: Match;
   showFeed?: boolean;
   size?: 'sm' | 'md' | 'lg';
+  onTeamClick?: (target: TeamInspectionTarget) => void;
 }
 
-export const LiveScoreboard: React.FC<Props> = ({ match, showFeed = true, size = 'md' }) => {
+export const LiveScoreboard: React.FC<Props> = ({ match, showFeed = true, size = 'md', onTeamClick }) => {
   const [score, setScore] = useState({ home: match.homeScore, away: match.awayScore });
   const [status, setStatus] = useState(match.status);
   const [events, setEvents] = useState<MatchEvent[]>(match.events ?? []);
@@ -165,12 +167,47 @@ export const LiveScoreboard: React.FC<Props> = ({ match, showFeed = true, size =
       </Stack>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)', gap: { xs: 1, sm: 2 }, alignItems: 'center' }}>
-        <Stack alignItems="center" sx={{ minWidth: 0 }}>
-          <Crest alt={match.homeRegistration.team.name} src={match.homeRegistration.team.logoUrl ?? undefined} sx={{ width: { xs: 44, sm: 64 }, height: { xs: 44, sm: 64 }, mb: 1 }}>
-            {match.homeRegistration.team.name[0]}
-          </Crest>
-          <Typography sx={{ fontWeight: 600, textAlign: 'center', fontSize: { xs: 13, sm: 15 }, overflowWrap: 'anywhere' }}>{match.homeRegistration.team.name}</Typography>
-        </Stack>
+        {onTeamClick ? (
+          <ButtonBase
+            type="button"
+            aria-label={`Opciones de ${match.homeRegistration.team.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onTeamClick({
+                anchorEl: e.currentTarget,
+                teamId: match.homeRegistration.team.id,
+                registrationId: match.homeRegistration.id,
+                teamName: match.homeRegistration.team.name,
+                logoUrl: match.homeRegistration.team.logoUrl,
+                competitionId: match.competitionId,
+                competitionName: match.competition ? getCompetitionShortLabel(match.competition) : undefined,
+              });
+            }}
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              minWidth: 0,
+              p: 0.75,
+              borderRadius: 2,
+              transition: 'background-color 0.15s ease',
+              '&:hover': { bgcolor: 'action.hover' },
+              '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+            }}
+          >
+            <Crest alt={match.homeRegistration.team.name} src={match.homeRegistration.team.logoUrl ?? undefined} sx={{ width: { xs: 44, sm: 64 }, height: { xs: 44, sm: 64 }, mb: 1 }}>
+              {match.homeRegistration.team.name[0]}
+            </Crest>
+            <Typography sx={{ fontWeight: 600, textAlign: 'center', fontSize: { xs: 13, sm: 15 }, overflowWrap: 'anywhere' }}>{match.homeRegistration.team.name}</Typography>
+          </ButtonBase>
+        ) : (
+          <Stack alignItems="center" sx={{ minWidth: 0 }}>
+            <Crest alt={match.homeRegistration.team.name} src={match.homeRegistration.team.logoUrl ?? undefined} sx={{ width: { xs: 44, sm: 64 }, height: { xs: 44, sm: 64 }, mb: 1 }}>
+              {match.homeRegistration.team.name[0]}
+            </Crest>
+            <Typography sx={{ fontWeight: 600, textAlign: 'center', fontSize: { xs: 13, sm: 15 }, overflowWrap: 'anywhere' }}>{match.homeRegistration.team.name}</Typography>
+          </Stack>
+        )}
 
         <Stack alignItems="center" sx={{ minWidth: { xs: 0, sm: 120 }, width: { xs: 104, sm: 'auto' }, overflowWrap: 'anywhere' }}>
           {/*
@@ -234,12 +271,47 @@ export const LiveScoreboard: React.FC<Props> = ({ match, showFeed = true, size =
           {isFinished && <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>Final</Typography>}
         </Stack>
 
-        <Stack alignItems="center" sx={{ minWidth: 0 }}>
-          <Crest alt={match.awayRegistration.team.name} src={match.awayRegistration.team.logoUrl ?? undefined} sx={{ width: { xs: 44, sm: 64 }, height: { xs: 44, sm: 64 }, mb: 1 }}>
-            {match.awayRegistration.team.name[0]}
-          </Crest>
-          <Typography sx={{ fontWeight: 600, textAlign: 'center', fontSize: { xs: 13, sm: 15 }, overflowWrap: 'anywhere' }}>{match.awayRegistration.team.name}</Typography>
-        </Stack>
+        {onTeamClick ? (
+          <ButtonBase
+            type="button"
+            aria-label={`Opciones de ${match.awayRegistration.team.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onTeamClick({
+                anchorEl: e.currentTarget,
+                teamId: match.awayRegistration.team.id,
+                registrationId: match.awayRegistration.id,
+                teamName: match.awayRegistration.team.name,
+                logoUrl: match.awayRegistration.team.logoUrl,
+                competitionId: match.competitionId,
+                competitionName: match.competition ? getCompetitionShortLabel(match.competition) : undefined,
+              });
+            }}
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              minWidth: 0,
+              p: 0.75,
+              borderRadius: 2,
+              transition: 'background-color 0.15s ease',
+              '&:hover': { bgcolor: 'action.hover' },
+              '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+            }}
+          >
+            <Crest alt={match.awayRegistration.team.name} src={match.awayRegistration.team.logoUrl ?? undefined} sx={{ width: { xs: 44, sm: 64 }, height: { xs: 44, sm: 64 }, mb: 1 }}>
+              {match.awayRegistration.team.name[0]}
+            </Crest>
+            <Typography sx={{ fontWeight: 600, textAlign: 'center', fontSize: { xs: 13, sm: 15 }, overflowWrap: 'anywhere' }}>{match.awayRegistration.team.name}</Typography>
+          </ButtonBase>
+        ) : (
+          <Stack alignItems="center" sx={{ minWidth: 0 }}>
+            <Crest alt={match.awayRegistration.team.name} src={match.awayRegistration.team.logoUrl ?? undefined} sx={{ width: { xs: 44, sm: 64 }, height: { xs: 44, sm: 64 }, mb: 1 }}>
+              {match.awayRegistration.team.name[0]}
+            </Crest>
+            <Typography sx={{ fontWeight: 600, textAlign: 'center', fontSize: { xs: 13, sm: 15 }, overflowWrap: 'anywhere' }}>{match.awayRegistration.team.name}</Typography>
+          </Stack>
+        )}
       </Box>
 
       {showFeed && events.length > 0 && (

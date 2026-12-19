@@ -12,30 +12,20 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import GroupsRounded from '@mui/icons-material/GroupsRounded';
 import { Crest } from '@/components/ui/Crest';
 import { useNavigate } from 'react-router-dom';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { usePublicRegistrationsQuery } from '@/hooks/queries';
 import { usePublicScope } from '@/hooks/common/usePublicScope';
 import { PublicScopeFilters } from '@/components/sport/PublicScopeFilters';
 import { CompetitionHeading } from '@/components/sport/CompetitionHeading';
-import { CompetitionTags } from '@/components/sport/CompetitionTags';
-import { AppModal } from '@/components/ui/AppModal';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { AdSlot } from '@/components/ui/AdSlot';
-import { ROUTES } from '@/routes/routes';
+import { publicTeamPath, ROUTES } from '@/routes/routes';
 import type { PublicRegistration } from '@/api/public.api';
-import type { Competition } from '@/api/competitions.api';
-import { CompetitionRoster } from '@/components/sport/CompetitionRoster';
-
-interface Selection {
-  registration: PublicRegistration;
-  competition: Competition;
-}
 
 const PublicTeams: React.FC = () => {
   const navigate = useNavigate();
   const scope = usePublicScope();
-  const [selected, setSelected] = useState<Selection | null>(null);
 
   const { data: registrations = [] } = usePublicRegistrationsQuery(scope.editionId);
 
@@ -121,15 +111,15 @@ const PublicTeams: React.FC = () => {
                         className="llf-cardlink"
                         role="button"
                         tabIndex={0}
-                        aria-label={`Ver jugadores de ${r.team.name}`}
+                        aria-label={`Ver equipo ${r.team.name}`}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' || event.key === ' ') {
                             event.preventDefault();
-                            setSelected({ registration: r, competition });
+                            navigate(`${publicTeamPath(r.team.id)}?c=${competition.id}`);
                           }
                         }}
                         sx={{ p: { xs: 1.75, sm: 3 }, height: '100%', textAlign: 'center', cursor: 'pointer' }}
-                        onClick={() => setSelected({ registration: r, competition })}
+                        onClick={() => navigate(`${publicTeamPath(r.team.id)}?c=${competition.id}`)}
                       >
                         <Crest
                           src={r.team.logoUrl ?? undefined}
@@ -161,25 +151,6 @@ const PublicTeams: React.FC = () => {
           ))}
         </Stack>
       )}
-
-      <AppModal
-        open={!!selected}
-        onClose={() => setSelected(null)}
-        title={selected?.registration.team.name ?? ''}
-        subtitle={
-          selected
-            ? selected.competition.name
-            : undefined
-        }
-        maxWidth={560}
-      >
-        {selected && (
-          <Stack spacing={2}>
-            <CompetitionTags competition={selected.competition} />
-            <CompetitionRoster key={selected.registration.id} registrationId={selected.registration.id} />
-          </Stack>
-        )}
-      </AppModal>
 
       <AdSlot placement="TEAMS" sx={{ mt: 4 }} />
     </Container>

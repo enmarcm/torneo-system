@@ -9,6 +9,7 @@ import { StatCard } from '@/components/ui/StatCard';
 import { EntityHeroCard } from '@/components/sport/EntityHeroCard';
 import { MatchCard } from '@/components/sport/MatchCard';
 import { StandingsTable } from '@/components/sport/StandingsTable';
+import { useTeamQuickInspector } from '@/components/sport/useTeamQuickInspector';
 import { LoadingState, SkeletonCard } from '@/components/ui/LoadingState';
 import { useGlobalStore } from '@/store/useGlobalStore';
 import { useMemo } from 'react';
@@ -19,6 +20,7 @@ import { ROUTES } from '@/routes/routes';
 
 const AdminDashboard: React.FC = () => {
   const navigate = useNavigate();
+  const teamInspector = useTeamQuickInspector('admin');
   const { data: editions = [], isLoading: loadingEd } = useEditionsQuery();
   const selectedEditionId = useGlobalStore((s) => s.selectedEditionId);
   const activeEdition = useMemo(() => {
@@ -105,7 +107,14 @@ const AdminDashboard: React.FC = () => {
               </Typography>
             ) : (
               <Stack spacing={1.5}>
-                {matches.slice(0, 5).map((m) => <MatchCard key={m.id} match={m} onClick={() => navigate(ROUTES.admin.matchDetail.replace(':id', m.id))} />)}
+                {matches.slice(0, 5).map((m) => (
+                  <MatchCard
+                    key={m.id}
+                    match={m}
+                    onClick={() => navigate(ROUTES.admin.matchDetail.replace(':id', m.id))}
+                    onTeamClick={teamInspector.openTeamMenu}
+                  />
+                ))}
               </Stack>
             )}
           </Box>
@@ -118,7 +127,13 @@ const AdminDashboard: React.FC = () => {
               <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
                 {comps[0]?.name}
               </Typography>
-              <StandingsTable rows={standings.slice(0, 6)} compact />
+              <StandingsTable
+                rows={standings.slice(0, 6)}
+                compact
+                onTeamAction={teamInspector.openTeamMenu}
+                competitionId={firstCompId}
+                competitionName={comps[0]?.name}
+              />
             </Box>
           ) : (
             <Card sx={{ p: 3, textAlign: 'center' }}>
@@ -127,6 +142,7 @@ const AdminDashboard: React.FC = () => {
           )}
         </Grid>
       </Grid>
+      {teamInspector.node}
     </Box>
   );
 };

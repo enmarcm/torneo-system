@@ -7,6 +7,7 @@ import ExpandLessRounded from '@mui/icons-material/ExpandLessRounded';
 import { useState } from 'react';
 import { getStatusLabel, getStatusColor } from '@/utils/statusLabels';
 import { EmptyState } from '@/components/ui/EmptyState';
+import type { TeamInspectionTarget } from './TeamCompetitionModal';
 
 interface Props {
   rows: StandingRow[];
@@ -19,6 +20,9 @@ interface Props {
    */
   ghostTeams?: Array<{ id: string; name: string; logoUrl: string | null; registrationId?: string }>;
   onTeamClick?: (registrationId: string, teamName: string) => void;
+  onTeamAction?: (target: TeamInspectionTarget) => void;
+  competitionId?: string;
+  competitionName?: string;
 }
 
 const TeamName: React.FC<{ name: string; onClick?: () => void }> = ({ name, onClick }) => onClick ? (
@@ -26,6 +30,73 @@ const TeamName: React.FC<{ name: string; onClick?: () => void }> = ({ name, onCl
     {name}
   </ButtonBase>
 ) : <Typography className="llf-row-name" sx={{ fontWeight: 600 }}>{name}</Typography>;
+
+const InteractiveTeamIdentity: React.FC<{
+  row: { teamId: string; registrationId: string; teamName: string; logoUrl: string | null };
+  size: number;
+  onTeamAction?: (target: TeamInspectionTarget) => void;
+  onTeamClick?: (registrationId: string, teamName: string) => void;
+  competitionId?: string;
+  competitionName?: string;
+  extra?: React.ReactNode;
+}> = ({ row, size, onTeamAction, onTeamClick, competitionId, competitionName, extra }) => {
+  if (onTeamAction && row.registrationId && row.teamId) {
+    return (
+      <ButtonBase
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          onTeamAction({
+            anchorEl: event.currentTarget,
+            teamId: row.teamId,
+            registrationId: row.registrationId,
+            teamName: row.teamName,
+            logoUrl: row.logoUrl,
+            competitionId,
+            competitionName,
+          });
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.stopPropagation();
+          }
+        }}
+        aria-label={`Ver opciones de ${row.teamName}`}
+        sx={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 1.25,
+          minHeight: 44,
+          minWidth: 0,
+          px: 0.75,
+          mx: -0.75,
+          borderRadius: 1.5,
+          textAlign: 'left',
+          transition: 'background-color 0.15s ease',
+          '&:hover': { bgcolor: 'action.hover' },
+          '&:hover .llf-team-trigger-name': { color: 'primary.main' },
+          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+        }}
+      >
+        <TeamCrest row={row as StandingRow} size={size} />
+        <Typography className="llf-team-trigger-name" sx={{ fontWeight: 600, fontSize: 'inherit', overflowWrap: 'anywhere', minWidth: 0 }}>
+          {row.teamName}
+        </Typography>
+        {extra}
+      </ButtonBase>
+    );
+  }
+  return (
+    <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0 }}>
+      <TeamCrest row={row as StandingRow} size={size} />
+      <TeamName
+        name={row.teamName}
+        onClick={onTeamClick && row.registrationId ? () => onTeamClick(row.registrationId, row.teamName) : undefined}
+      />
+      {extra}
+    </Stack>
+  );
+};
 
 /** Franja lateral que marca en qué zona de la tabla quedó el equipo. */
 const zoneColor = (zone: StandingRow['zone']) => {
@@ -63,7 +134,15 @@ const TeamCrest: React.FC<{ row: StandingRow; size: number }> = ({ row, size }) 
   </Crest>
 );
 
-export const StandingsTable: React.FC<Props> = ({ rows, ghostTeams, onTeamClick, compact = false }) => {
+export const StandingsTable: React.FC<Props> = ({
+  rows,
+  ghostTeams,
+  onTeamClick,
+  onTeamAction,
+  competitionId,
+  competitionName,
+  compact = false,
+}) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const hasQualify = (rows ?? []).some((r) => r.zone === 'QUALIFY');
@@ -85,11 +164,11 @@ export const StandingsTable: React.FC<Props> = ({ rows, ghostTeams, onTeamClick,
         <Box component="table" sx={{ width: '100%', borderCollapse: 'collapse' }}>
           <Box component="thead" sx={{ bgcolor: 'background.paper' }}>
             <Box component="tr">
-              {['#', '', 'Equipo', 'PJ', 'PTS'].map((h, i) => (
+              {['#', 'Equipo', 'PJ', 'PTS'].map((h, i) => (
                 <Box
                   component="th"
                   key={i}
-                  sx={{ p: 1.5, fontSize: 12, fontWeight: 600, color: 'text.secondary', textAlign: i >= 3 ? 'right' : 'left', width: i === 0 ? 32 : i === 1 ? 40 : i >= 3 ? 56 : undefined }}
+                  sx={{ p: 1.5, fontSize: 12, fontWeight: 600, color: 'text.secondary', textAlign: i >= 2 ? 'right' : 'left', width: i === 0 ? 32 : i >= 2 ? 56 : undefined }}
                 >
                   {h}
                 </Box>
@@ -104,10 +183,16 @@ export const StandingsTable: React.FC<Props> = ({ rows, ghostTeams, onTeamClick,
                 sx={{ borderTop: '1px solid', borderColor: 'divider', animation: 'llfRise 0.3s cubic-bezier(.2,.7,.2,1) both', animationDelay: `${Math.min(i, 8) * 50}ms` }}
               >
                 <Box component="td" className="tabular" sx={{ p: 1.5, color: 'text.disabled' }}>–</Box>
-                <Box component="td" sx={{ p: 1.5, pr: 0 }}>
-                  <TeamCrest row={{ teamName: t.name, logoUrl: t.logoUrl } as StandingRow} size={28} />
+                <Box component="td" sx={{ px: 1.5, py: 0.75, fontWeight: 600 }}>
+                  <InteractiveTeamIdentity
+                    row={{ teamId: t.id, registrationId: t.registrationId ?? '', teamName: t.name, logoUrl: t.logoUrl }}
+                    size={28}
+                    onTeamAction={t.registrationId ? onTeamAction : undefined}
+                    onTeamClick={onTeamClick}
+                    competitionId={competitionId}
+                    competitionName={competitionName}
+                  />
                 </Box>
-                <Box component="td" sx={{ p: 1.5, fontWeight: 600 }}><TeamName name={t.name} onClick={onTeamClick && t.registrationId ? () => onTeamClick(t.registrationId!, t.name) : undefined} /></Box>
                 <Box component="td" className="tabular" sx={{ p: 1.5, textAlign: 'right', color: 'text.disabled' }}>0</Box>
                 <Box component="td" className="tabular" sx={{ p: 1.5, textAlign: 'right', color: 'text.disabled' }}>–</Box>
               </Box>
@@ -139,7 +224,14 @@ export const StandingsTable: React.FC<Props> = ({ rows, ghostTeams, onTeamClick,
         {isMobile || compact ? (
           <Stack spacing={1}>
             {rows.map((r) => (
-              <MobileStandingRow key={r.registrationId} row={r} onTeamClick={onTeamClick} />
+              <MobileStandingRow
+                key={r.registrationId}
+                row={r}
+                onTeamClick={onTeamClick}
+                onTeamAction={onTeamAction}
+                competitionId={competitionId}
+                competitionName={competitionName}
+              />
             ))}
           </Stack>
         ) : (
@@ -173,20 +265,26 @@ export const StandingsTable: React.FC<Props> = ({ rows, ghostTeams, onTeamClick,
                     }}
                   >
                     <Box component="td" sx={{ p: 1.5, fontWeight: 700, width: 32 }}>{r.position}</Box>
-                    <Box component="td" sx={{ p: 1.5 }}>
-                      <Stack direction="row" alignItems="center" spacing={1.5}>
-                        <TeamCrest row={r} size={28} />
-                        <TeamName name={r.teamName} onClick={onTeamClick ? () => onTeamClick(r.registrationId, r.teamName) : undefined} />
-                        {r.outcome !== 'NONE' && (
-                          <Chip
-                            size="small"
-                            variant="outlined"
-                            color={getStatusColor(r.outcome)}
-                            label={getStatusLabel(r.outcome)}
-                            sx={{ height: 20, fontSize: 11 }}
-                          />
-                        )}
-                      </Stack>
+                    <Box component="td" sx={{ px: 1.5, py: 0.75 }}>
+                      <InteractiveTeamIdentity
+                        row={r}
+                        size={28}
+                        onTeamAction={onTeamAction}
+                        onTeamClick={onTeamClick}
+                        competitionId={competitionId}
+                        competitionName={competitionName}
+                        extra={
+                          r.outcome !== 'NONE' ? (
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              color={getStatusColor(r.outcome)}
+                              label={getStatusLabel(r.outcome)}
+                              sx={{ height: 20, fontSize: 11 }}
+                            />
+                          ) : undefined
+                        }
+                      />
                     </Box>
                     <Box component="td" sx={{ p: 1.5, textAlign: 'right' }}>{r.pj}</Box>
                     <Box component="td" sx={{ p: 1.5, textAlign: 'right' }}>{r.g}</Box>
@@ -240,17 +338,31 @@ export const StandingsTable: React.FC<Props> = ({ rows, ghostTeams, onTeamClick,
   );
 };
 
-const MobileStandingRow: React.FC<{ row: StandingRow; onTeamClick?: Props['onTeamClick'] }> = ({ row, onTeamClick }) => {
+const MobileStandingRow: React.FC<{
+  row: StandingRow;
+  onTeamClick?: Props['onTeamClick'];
+  onTeamAction?: Props['onTeamAction'];
+  competitionId?: string;
+  competitionName?: string;
+}> = ({ row, onTeamClick, onTeamAction, competitionId, competitionName }) => {
   const [open, setOpen] = useState(false);
   return (
     <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3, overflow: 'hidden' }}>
       <Box
-        sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1.5, borderLeftWidth: 4, borderLeftStyle: 'solid', borderLeftColor: zoneColor(row.zone), cursor: 'pointer' }}
+        sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75, borderLeftWidth: 4, borderLeftStyle: 'solid', borderLeftColor: zoneColor(row.zone), cursor: 'pointer' }}
         onClick={() => setOpen(!open)}
       >
-        <Typography sx={{ fontWeight: 700, width: 24, fontSize: 14 }}>{row.position}</Typography>
-        <TeamCrest row={row} size={24} />
-        <Box sx={{ flex: 1, minWidth: 0, fontSize: 14 }}><TeamName name={row.teamName} onClick={onTeamClick ? () => onTeamClick(row.registrationId, row.teamName) : undefined} /></Box>
+        <Typography sx={{ fontWeight: 700, width: 24, fontSize: 14, flexShrink: 0 }}>{row.position}</Typography>
+        <Box sx={{ flex: 1, minWidth: 0, fontSize: 14 }}>
+          <InteractiveTeamIdentity
+            row={row}
+            size={24}
+            onTeamAction={onTeamAction}
+            onTeamClick={onTeamClick}
+            competitionId={competitionId}
+            competitionName={competitionName}
+          />
+        </Box>
         <Stack direction="row" spacing={1.5} alignItems="center">
           <Typography variant="caption" color="text.secondary">{row.pj}PJ</Typography>
           <Typography sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', minWidth: 28, textAlign: 'right', fontSize: 16 }}>{row.pts}</Typography>

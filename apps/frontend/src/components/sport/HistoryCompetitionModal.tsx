@@ -9,9 +9,9 @@ import { AppModal } from '@/components/ui/AppModal';
 import { Crest } from '@/components/ui/Crest';
 import { MatchLoader } from '@/components/ui/MatchLoader';
 import { CompetitionTags } from './CompetitionTags';
-import { CompetitionRoster } from './CompetitionRoster';
 import { StandingsTable } from './StandingsTable';
 import { BracketView } from './BracketView';
+import { useTeamQuickInspector } from './useTeamQuickInspector';
 
 interface Props {
   competition: Competition;
@@ -27,8 +27,8 @@ type View = 'table' | 'bracket';
  */
 export const HistoryCompetitionModal: React.FC<Props> = ({ competition, edition, onClose }) => {
   const isCup = competition.format === 'GROUPS_KNOCKOUT';
+  const teamInspector = useTeamQuickInspector('public');
   const [view, setView] = useState<View>('table');
-  const [team, setTeam] = useState<{ registrationId: string; name: string } | null>(null);
 
   const standings = usePublicStandingsQuery(competition.id);
   const bracket = useBracketQuery(isCup ? competition.id : '');
@@ -58,63 +58,62 @@ export const HistoryCompetitionModal: React.FC<Props> = ({ competition, edition,
     <AppModal
       open
       onClose={onClose}
-      title={team?.name ?? competition.name}
-      subtitle={team ? `${competition.name} · Jugadores` : [edition?.name, period].filter(Boolean).join(' · ') || undefined}
+      title={competition.name}
+      subtitle={[edition?.name, period].filter(Boolean).join(' · ') || undefined}
       maxWidth={1040}
     >
-      {team ? (
-        <Stack spacing={2}>
-          <Typography
-            component="button"
-            onClick={() => setTeam(null)}
-            sx={{ alignSelf: 'flex-start', background: 'none', border: 0, p: 0, color: 'primary.main', cursor: 'pointer', font: 'inherit', fontWeight: 700 }}
+      <Stack spacing={2.5}>
+        <CompetitionTags competition={competition} />
+
+        {champion && (
+          <Stack
+            direction="row"
+            alignItems="center"
+            spacing={1.5}
+            sx={{ p: 2, borderRadius: 3, border: '1px solid', borderColor: 'warning.main', bgcolor: 'action.hover' }}
           >
-            ← Volver al torneo
-          </Typography>
-          <CompetitionRoster key={team.registrationId} registrationId={team.registrationId} />
-        </Stack>
-      ) : (
-        <Stack spacing={2.5}>
-          <CompetitionTags competition={competition} />
+            <EmojiEventsRounded sx={{ color: 'warning.main', fontSize: 36 }} />
+            <Crest src={champion.logoUrl ?? undefined} sx={{ width: 44, height: 44 }}>{champion.name[0]}</Crest>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase' }}>
+                Campeón
+              </Typography>
+              <Typography variant="h5" sx={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{champion.name}</Typography>
+            </Box>
+          </Stack>
+        )}
 
-          {champion && (
-            <Stack
-              direction="row"
-              alignItems="center"
-              spacing={1.5}
-              sx={{ p: 2, borderRadius: 3, border: '1px solid', borderColor: 'warning.main', bgcolor: 'action.hover' }}
-            >
-              <EmojiEventsRounded sx={{ color: 'warning.main', fontSize: 36 }} />
-              <Crest src={champion.logoUrl ?? undefined} sx={{ width: 44, height: 44 }}>{champion.name[0]}</Crest>
-              <Box sx={{ minWidth: 0 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, letterSpacing: 0.6, textTransform: 'uppercase' }}>
-                  Campeón
-                </Typography>
-                <Typography variant="h5" sx={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{champion.name}</Typography>
-              </Box>
-            </Stack>
-          )}
+        {isCup && (
+          <Tabs value={view} onChange={(_, v: View) => setView(v)} sx={{ minHeight: 40, '& .MuiTab-root': { minHeight: 40, textTransform: 'none' } }}>
+            <Tab value="table" label="Tabla general" />
+            <Tab value="bracket" label="Llaves" />
+          </Tabs>
+        )}
 
-          {isCup && (
-            <Tabs value={view} onChange={(_, v: View) => setView(v)} sx={{ minHeight: 40, '& .MuiTab-root': { minHeight: 40, textTransform: 'none' } }}>
-              <Tab value="table" label="Tabla general" />
-              <Tab value="bracket" label="Llaves" />
-            </Tabs>
-          )}
-
-          {view === 'bracket' && isCup ? (
-            bracket.isPending ? <MatchLoader /> : <BracketView rounds={bracket.data ?? []} />
-          ) : standings.isPending ? (
+        {view === 'bracket' && isCup ? (
+          bracket.isPending ? (
             <MatchLoader />
           ) : (
-            <StandingsTable
-              rows={standings.data ?? []}
-              ghostTeams={ghostTeams}
-              onTeamClick={(registrationId, name) => setTeam({ registrationId, name })}
+            <BracketView
+              rounds={bracket.data ?? []}
+              onTeamClick={teamInspector.openTeamMenu}
+              competitionId={competition.id}
+              competitionName={competition.name}
             />
-          )}
-        </Stack>
-      )}
+          )
+        ) : standings.isPending ? (
+          <MatchLoader />
+        ) : (
+          <StandingsTable
+            rows={standings.data ?? []}
+            ghostTeams={ghostTeams}
+            onTeamAction={teamInspector.openTeamMenu}
+            competitionId={competition.id}
+            competitionName={competition.name}
+          />
+        )}
+      </Stack>
+      {teamInspector.node}
     </AppModal>
   );
 };

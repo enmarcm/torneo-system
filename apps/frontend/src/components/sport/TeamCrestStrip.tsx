@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Box, Stack, Tooltip } from '@mui/material';
+import { Box, ButtonBase, Stack, Tooltip } from '@mui/material';
 import { keyframes } from '@emotion/react';
 import { useReducedMotion } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { usePublicTeamsQuery } from '@/hooks/queries';
+import { publicTeamPath } from '@/routes/routes';
 import type { Team } from '@/api/teams.api';
 
 /**
@@ -62,6 +64,7 @@ export const TeamCrestStrip: React.FC<Props> = ({
   max,
   sx,
 }) => {
+  const navigate = useNavigate();
   const { data: teams = [] } = usePublicTeamsQuery();
   const reduceMotion = useReducedMotion();
 
@@ -150,29 +153,43 @@ export const TeamCrestStrip: React.FC<Props> = ({
 
   const escudo = (t: Team, key: string, decorativo = false) => (
     <Tooltip key={key} title={t.name} arrow disableInteractive>
-      <Box
-        component="img"
-        src={t.logoUrl ?? undefined}
-        // El clon del carrusel es el mismo escudo repetido: nombrarlo dos veces
-        // se lo dicta dos veces a quien usa lector de pantalla.
-        alt={decorativo ? '' : t.name}
+      <ButtonBase
+        type="button"
+        onClick={() => navigate(publicTeamPath(t.id))}
+        aria-label={decorativo ? undefined : `Ver equipo ${t.name}`}
         aria-hidden={decorativo || undefined}
-        loading="eager"
-        decoding="async"
+        tabIndex={decorativo ? -1 : 0}
         sx={{
-          height: size,
-          width: 'auto',
-          maxWidth: 88,
+          borderRadius: 1.5,
+          p: 0.25,
           flexShrink: 0,
-          // Cada escudo viene con su forma: entra entero, sin recorte, igual
-          // que en la tabla de posiciones.
-          objectFit: 'contain',
-          display: 'block',
-          opacity: onDark ? 0.72 : 0.85,
-          transition: 'opacity 0.2s ease, transform 0.2s ease',
-          '&:hover': { opacity: 1, transform: 'translateY(-2px)' },
+          cursor: 'pointer',
+          '&:focus-visible': { outline: '2px solid', outlineColor: onDark ? 'var(--photoText)' : 'primary.main' },
         }}
-      />
+      >
+        <Box
+          component="img"
+          src={t.logoUrl ?? undefined}
+          // El clon del carrusel es el mismo escudo repetido: nombrarlo dos veces
+          // se lo dicta dos veces a quien usa lector de pantalla.
+          alt={decorativo ? '' : t.name}
+          loading="eager"
+          decoding="async"
+          sx={{
+            height: size,
+            width: 'auto',
+            maxWidth: 88,
+            flexShrink: 0,
+            // Cada escudo viene con su forma: entra entero, sin recorte, igual
+            // que en la tabla de posiciones.
+            objectFit: 'contain',
+            display: 'block',
+            opacity: onDark ? 0.72 : 0.85,
+            transition: 'opacity 0.2s ease, transform 0.2s ease',
+            '&:hover': { opacity: 1, transform: 'translateY(-2px)' },
+          }}
+        />
+      </ButtonBase>
     </Tooltip>
   );
 

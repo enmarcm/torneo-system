@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Box, Button, Avatar, Stack, Typography, Grid2 as Grid, TablePagination } from '@mui/material';
+import { Box, Button, Avatar, Stack, Typography, Grid2 as Grid, TablePagination, FormControl, InputLabel, Select, MenuItem, Tabs, Tab, Chip } from '@mui/material';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
+import BarChartRounded from '@mui/icons-material/BarChartRounded';
+import CalendarMonthRounded from '@mui/icons-material/CalendarMonthRounded';
 import PersonRounded from '@mui/icons-material/PersonRounded';
 import SportsSoccerRounded from '@mui/icons-material/SportsSoccerRounded';
 import EmojiEventsRounded from '@mui/icons-material/EmojiEventsRounded';
@@ -9,14 +11,15 @@ import SwapHorizRounded from '@mui/icons-material/SwapHorizRounded';
 import { useParams, useNavigate } from 'react-router-dom';
 import { historyApi, type HistoryFilters } from '@/api/history.api';
 import type { PlayerHold } from '@/api/players.api';
-import { usePlayerHoldsQuery } from '@/hooks/queries';
+import { usePlayerHoldsQuery, usePublicTeamProfileQuery } from '@/hooks/queries';
 import LockOpenRounded from '@mui/icons-material/LockOpenRounded';
 import { ReleasePlayerDialog, type ReleaseTarget } from '@/components/sport/ReleasePlayerDialog';
-import { AGE_GROUP_LABELS } from '@/utils/competitionMeta';
+import { AGE_GROUP_LABELS, getCompetitionShortLabel } from '@/utils/competitionMeta';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StatCard } from '@/components/ui/StatCard';
 import { DataTable } from '@/components/ui/DataTable';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { AppDrawer } from '@/components/ui/AppDrawer';
@@ -24,22 +27,52 @@ import { RosterEditor } from '@/components/sport/RosterEditor';
 import { ReassignRegistrationModal, type ReassignRegistrationTarget } from '@/components/sport/ReassignRegistrationModal';
 import { HistoryControls } from '@/components/sport/HistoryControls';
 import { HistoryMatches } from '@/components/sport/HistoryMatches';
+import { MatchCard } from '@/components/sport/MatchCard';
+import { isScheduledOrLive, sortScheduledMatches } from '@/components/sport/TeamCompetitionModal';
+import { useTeamQuickInspector } from '@/components/sport/useTeamQuickInspector';
 import { formatDate } from '@/utils/formatDate';
 import { ROUTES } from '@/routes/routes';
 
+type TeamScheduleTab = 'SCHEDULED' | 'PENDING' | 'ALL';
+
 const AdminTeamDetail: React.FC = () => {
   const { id } = useParams(); const navigate = useNavigate();
+  const teamInspector = useTeamQuickInspector('admin');
+  const scheduleRef = useRef<HTMLDivElement>(null);
   const [filters, setFilters] = useState<HistoryFilters>({ page: 1, limit: 25 });
   const [rosterOf, setRosterOf] = useState<{ id: string; label: string; max: number } | null>(null);
   const [rosterPage, setRosterPage] = useState(0);
   const [releasing, setReleasing] = useState<ReleaseTarget | null>(null);
   const [reassignTarget, setReassignTarget] = useState<ReassignRegistrationTarget | null>(null);
+  const [schedCompFilter, setSchedCompFilter] = useState('');
+  const [schedTab, setSchedTab] = useState<TeamScheduleTab>('SCHEDULED');
   const holdsQuery = usePlayerHoldsQuery(id, !!id);
+  const profileQuery = usePublicTeamProfileQuery(id);
   const query = useQuery({ queryKey: ['history', 'team', id, filters], queryFn: () => historyApi.team(id!, filters), enabled: !!id, staleTime: 15000 });
+  const profileMatches = useMemo(() => {
+    const all = profileQuery.data?.matches ?? [];
+    if (!schedCompFilter) return all;
+    return all.filter((m) => m.competitionId === schedCompFilter);
+  }, [profileQuery.data?.matches, schedCompFilter]);
+  const schedCounts = useMemo(() => ({
+    SCHEDULED: profileMatches.filter((m) => isScheduledOrLive(m) && !!m.scheduledAt).length,
+    PENDING: profileMatches.filter((m) => isScheduledOrLive(m) && !m.scheduledAt).length,
+    ALL: profileMatches.length,
+  }), [profileMatches]);
+  const visibleSchedule = useMemo(() => {
+    if (schedTab === 'SCHEDULED') return sortScheduledMatches(profileMatches.filter((m) => isScheduledOrLive(m) && !!m.scheduledAt));
+    if (schedTab === 'PENDING') return sortScheduledMatches(profileMatches.filter((m) => isScheduledOrLive(m) && !m.scheduledAt));
+    return sortScheduledMatches(profileMatches);
+  }, [profileMatches, schedTab]);
   if (query.isPending) return <PageLoader />;
   if (query.error || !query.data) return <ErrorState onRetry={() => void query.refetch()} />;
   const data = query.data, team = data.team;
   const historicalPlayers = data.career.flatMap((r) => r.roster.map((entry) => ({ ...entry, competition: r.competition })));
+  const jumpToSchedule = (competitionId: string) => {
+    setSchedCompFilter(competitionId);
+    setSchedTab('SCHEDULED');
+    scheduleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   return <Box>
     <Button startIcon={<ArrowBackRounded />} onClick={() => navigate(ROUTES.admin.teams)} sx={{ mb: 2 }}>Volver a equipos</Button>
     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'flex-start', sm: 'center' }} sx={{ mb: 3, minWidth: 0 }}><Avatar src={team.logoUrl || undefined} sx={{ width: 64, height: 64, flexShrink: 0 }} /><Box sx={{ minWidth: 0, width: '100%' }}>
@@ -84,13 +117,78 @@ const AdminTeamDetail: React.FC = () => {
       { key: 'goals', label: 'GF / GC', align: 'right', render: (r) => `${r.totals.goalsFor} / ${r.totals.goalsAgainst}` },
       { key: 'roster', label: 'Plantilla', render: (r) => <Button onClick={() => setRosterOf({ id: r.id, label: `${r.competition.name} · ${r.competition.edition.name}`, max: r.competition.maxPlayers })}>Consultar / editar</Button> },
     ]}
-      actions={[{
-        label: 'Cambiar torneo / categoría',
-        icon: <SwapHorizRounded fontSize="small" />,
-        color: 'primary',
-        onClick: (r) => setReassignTarget({ teamId: team.id, teamName: team.name, registrationId: r.id }),
-      }]}
+      actions={[
+        {
+          label: 'Estadísticas y programación',
+          icon: <BarChartRounded fontSize="small" />,
+          onClick: (r) => teamInspector.openCompetitionModal(r.id, 'stats'),
+        },
+        {
+          label: 'Ver programación',
+          icon: <CalendarMonthRounded fontSize="small" />,
+          onClick: (r) => jumpToSchedule(r.competition.id),
+        },
+        {
+          label: 'Cambiar torneo / categoría',
+          icon: <SwapHorizRounded fontSize="small" />,
+          color: 'primary',
+          onClick: (r) => setReassignTarget({ teamId: team.id, teamName: team.name, registrationId: r.id }),
+        },
+      ]}
     />
+    <Box ref={scheduleRef} component="section" sx={{ mt: 4 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'flex-start', sm: 'center' }} justifyContent="space-between" sx={{ mb: 2 }}>
+        <Box>
+          <Typography variant="h4">Programación del equipo</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Partidos próximos, en vivo y pendientes de fecha en sus torneos.
+          </Typography>
+        </Box>
+        <Button size="small" variant="outlined" startIcon={<CalendarMonthRounded />} onClick={() => navigate(ROUTES.admin.schedule)}>
+          Ir a programación
+        </Button>
+      </Stack>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ xs: 'stretch', md: 'center' }} sx={{ mb: 2 }}>
+        <FormControl size="small" sx={{ minWidth: { xs: 0, md: 280 } }}>
+          <InputLabel>Torneo</InputLabel>
+          <Select label="Torneo" value={schedCompFilter} onChange={(e) => setSchedCompFilter(e.target.value as string)}>
+            <MenuItem value="">Todos los torneos</MenuItem>
+            {(profileQuery.data?.registrations ?? []).map((reg) => (
+              <MenuItem key={reg.id} value={reg.competition.id}>
+                {getCompetitionShortLabel(reg.competition)} · {reg.competition.edition.year}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        <Tabs value={schedTab} onChange={(_, v: TeamScheduleTab) => setSchedTab(v)} variant="scrollable" scrollButtons="auto" sx={{ minHeight: 38, '& .MuiTab-root': { minHeight: 38, textTransform: 'none' } }}>
+          <Tab value="SCHEDULED" label={<Stack direction="row" spacing={0.75} alignItems="center"><span>Programados</span><Chip size="small" label={schedCounts.SCHEDULED} sx={{ height: 18, fontSize: 11, fontWeight: 700 }} /></Stack>} />
+          <Tab value="PENDING" label={<Stack direction="row" spacing={0.75} alignItems="center"><span>Por programar</span><Chip size="small" label={schedCounts.PENDING} color={schedCounts.PENDING > 0 ? 'warning' : 'default'} sx={{ height: 18, fontSize: 11, fontWeight: 700 }} /></Stack>} />
+          <Tab value="ALL" label={<Stack direction="row" spacing={0.75} alignItems="center"><span>Todos</span><Chip size="small" label={schedCounts.ALL} sx={{ height: 18, fontSize: 11, fontWeight: 700 }} /></Stack>} />
+        </Tabs>
+      </Stack>
+      {visibleSchedule.length === 0 ? (
+        <EmptyState
+          compact
+          variant="court"
+          title={schedTab === 'SCHEDULED' ? 'Sin partidos programados' : schedTab === 'PENDING' ? 'Sin partidos pendientes de fecha' : 'Sin partidos registrados'}
+          description="Cambia el filtro de torneo o revisa la programación general."
+        />
+      ) : (
+        <Grid container spacing={1.5}>
+          {visibleSchedule.map((m) => (
+            <Grid size={{ xs: 12, md: 6 }} key={m.id}>
+              <MatchCard
+                match={m}
+                compact
+                competitionLabel={!schedCompFilter && m.competition ? getCompetitionShortLabel(m.competition) : undefined}
+                onClick={() => navigate(ROUTES.admin.matchDetail.replace(':id', m.id))}
+                onTeamClick={teamInspector.openTeamMenu}
+              />
+            </Grid>
+          ))}
+        </Grid>
+      )}
+    </Box>
     <Typography variant="h4" sx={{ mt: 4, mb: 2 }}>Jugadores por torneo</Typography>
     <DataTable rows={historicalPlayers.slice(rosterPage * 25, (rosterPage + 1) * 25)} getRowKey={(r) => r.id}
       emptyTitle="Sin jugadores inscritos" emptyDescription="No hay plantillas en el periodo seleccionado." columns={[
@@ -107,6 +205,7 @@ const AdminTeamDetail: React.FC = () => {
       {rosterOf && <RosterEditor registrationId={rosterOf.id} maxPlayers={rosterOf.max} />}
     </AppDrawer>
     <ReassignRegistrationModal target={reassignTarget} onClose={() => setReassignTarget(null)} />
+    {teamInspector.node}
   </Box>;
 };
 export default AdminTeamDetail;

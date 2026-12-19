@@ -14,6 +14,7 @@ import {
 } from '@/hooks/queries';
 import { MatchCard } from '@/components/sport/MatchCard';
 import { LiveScoreboard } from '@/components/sport/LiveScoreboard';
+import { useTeamQuickInspector } from '@/components/sport/useTeamQuickInspector';
 import { PublicHero } from '@/components/sport/PublicHero';
 import { CompetitionCard } from '@/components/sport/CompetitionCard';
 import { AppModal } from '@/components/ui/AppModal';
@@ -30,6 +31,7 @@ import { ARTICLE_KIND_LABEL } from '@/api/news.api';
 
 const PublicHome: React.FC = () => {
   const navigate = useNavigate();
+  const teamInspector = useTeamQuickInspector('public');
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const editionsQuery = usePublicEditionsQuery();
   const editions: Edition[] = editionsQuery.data ?? [];
@@ -186,6 +188,7 @@ const PublicHome: React.FC = () => {
                     match={m}
                     competitionLabel={competitionLabel(m)}
                     onClick={() => setSelectedMatch(m)}
+                    onTeamClick={teamInspector.openTeamMenu}
                   />
                 </Grid>
               ))}
@@ -234,6 +237,7 @@ const PublicHome: React.FC = () => {
                     compact
                     competitionLabel={competitionLabel(m)}
                     onClick={() => setSelectedMatch(m)}
+                    onTeamClick={teamInspector.openTeamMenu}
                   />
                 ))}
               </Stack>
@@ -268,6 +272,7 @@ const PublicHome: React.FC = () => {
                     competitionLabel={competitionLabel(m)}
                     showStatus={false}
                     onClick={() => setSelectedMatch(m)}
+                    onTeamClick={teamInspector.openTeamMenu}
                   />
                 ))}
               </Stack>
@@ -418,11 +423,12 @@ const PublicHome: React.FC = () => {
       >
         {detailedMatch && (
           <Stack spacing={2}>
-            <LiveScoreboard match={detailedMatch} size="lg" />
+            <LiveScoreboard match={detailedMatch} size="lg" onTeamClick={teamInspector.openTeamMenu} />
             <AdSlot placement="MATCH_DETAIL" />
           </Stack>
         )}
       </AppModal>
+      {teamInspector.node}
     </Box>
   );
 };

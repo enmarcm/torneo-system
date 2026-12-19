@@ -38,6 +38,7 @@ export const ROUTES = {
     history: '/historico',
     stats: '/estadisticas',
     teams: '/equipos',
+    teamDetail: '/equipos/:id',
     schedule: '/calendario',
     news: '/noticias',
     newsDetail: '/noticias/:slug',
@@ -70,3 +71,6 @@ export const isMatchRoute = (pathname: string) =>
 
 /** URL pública de una página legal a partir de su slug. */
 export const legalPath = (slug: string) => ROUTES.public.legal.replace(':slug', slug);
+
+/** URL pública del perfil de un equipo (torneos y programaciones). */
+export const publicTeamPath = (id: string) => ROUTES.public.teamDetail.replace(':id', id);

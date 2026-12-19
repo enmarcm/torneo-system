@@ -4,6 +4,7 @@ import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import { useNavigate } from 'react-router-dom';
 import { usePublicEditionsQuery, usePublicMatchesQuery } from '@/hooks/queries';
 import { LiveScoreboard } from '@/components/sport/LiveScoreboard';
+import { useTeamQuickInspector } from '@/components/sport/useTeamQuickInspector';
 import { AdSlot } from '@/components/ui/AdSlot';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { NextMatchRow } from '@/components/sport/NextMatchRow';
@@ -13,6 +14,7 @@ import type { Match } from '@/api/public.api';
 
 const PublicLive: React.FC = () => {
   const navigate = useNavigate();
+  const teamInspector = useTeamQuickInspector('public');
   /*
     Sin acotar por edición, esta pantalla contaba partidos de temporadas viejas
     y mostraba un número distinto al de la píldora "N EN VIVO" de la portada.
@@ -41,12 +43,13 @@ const PublicLive: React.FC = () => {
         <Grid container spacing={2}>
           {live.map((m: Match) => (
             <Grid size={{ xs: 12, md: 6 }} key={m.id}>
-              <LiveScoreboard match={m} />
+              <LiveScoreboard match={m} onTeamClick={teamInspector.openTeamMenu} />
             </Grid>
           ))}
         </Grid>
       )}
 
+      {teamInspector.node}
       <AdSlot placement="LIVE" sx={{ mt: 4 }} />
     </Container>
   );

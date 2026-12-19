@@ -1,13 +1,17 @@
-import { Box, Card, Stack, Typography, Chip } from '@mui/material';
+import { Box, Card, Stack, Typography, Chip, ButtonBase } from '@mui/material';
 import { Crest } from '@/components/ui/Crest';
 import EmojiEventsRounded from '@mui/icons-material/EmojiEventsRounded';
 import { motion } from 'framer-motion';
 import { getStatusLabel } from '@/utils/statusLabels';
 import type { BracketRound, KnockoutTie, TieSide } from '@/api/knockout.api';
+import type { TeamInspectionTarget } from './TeamCompetitionModal';
 
 interface Props {
   rounds: BracketRound[];
   onTieClick?: (tie: KnockoutTie) => void;
+  onTeamClick?: (target: TeamInspectionTarget) => void;
+  competitionId?: string;
+  competitionName?: string;
 }
 
 /** Marcador global de la llave: suma de ida y vuelta. */
@@ -35,13 +39,16 @@ const TeamRow: React.FC<{
   score: number | null;
   isWinner: boolean;
   decided: boolean;
-}> = ({ side, score, isWinner, decided }) => (
+  onTeamClick?: (target: TeamInspectionTarget) => void;
+  competitionId?: string;
+  competitionName?: string;
+}> = ({ side, score, isWinner, decided, onTeamClick, competitionId, competitionName }) => (
   <Stack
     direction="row"
     alignItems="center"
     spacing={1}
     sx={{
-      py: 0.75,
+      py: 0.5,
       px: 1,
       borderRadius: 1,
       bgcolor: isWinner ? 'success.soft' : 'transparent',
@@ -50,18 +57,66 @@ const TeamRow: React.FC<{
     }}
   >
     {side ? (
-      <>
-        <Crest src={side.team.logoUrl ?? undefined} sx={{ width: 24, height: 24, fontSize: 11 }}>
-          {side.team.name[0]}
-        </Crest>
-        <Typography
-          variant="body2"
-          sx={{ flex: 1, fontWeight: isWinner ? 800 : 500, minWidth: 0 }}
-          noWrap
+      onTeamClick ? (
+        <ButtonBase
+          type="button"
+          aria-label={`Opciones de ${side.team.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onTeamClick({
+              anchorEl: e.currentTarget,
+              teamId: side.team.id,
+              registrationId: side.id,
+              teamName: side.team.name,
+              logoUrl: side.team.logoUrl,
+              competitionId,
+              competitionName,
+            });
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+          }}
+          sx={{
+            flex: 1,
+            minWidth: 0,
+            minHeight: 36,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+            justifyContent: 'flex-start',
+            borderRadius: 1,
+            px: 0.5,
+            mx: -0.5,
+            textAlign: 'left',
+            '&:hover': { bgcolor: 'action.hover' },
+            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+          }}
         >
-          {side.team.name}
-        </Typography>
-      </>
+          <Crest src={side.team.logoUrl ?? undefined} sx={{ width: 24, height: 24, fontSize: 11, flexShrink: 0 }}>
+            {side.team.name[0]}
+          </Crest>
+          <Typography
+            variant="body2"
+            sx={{ flex: 1, fontWeight: isWinner ? 800 : 500, minWidth: 0 }}
+            noWrap
+          >
+            {side.team.name}
+          </Typography>
+        </ButtonBase>
+      ) : (
+        <>
+          <Crest src={side.team.logoUrl ?? undefined} sx={{ width: 24, height: 24, fontSize: 11 }}>
+            {side.team.name[0]}
+          </Crest>
+          <Typography
+            variant="body2"
+            sx={{ flex: 1, fontWeight: isWinner ? 800 : 500, minWidth: 0 }}
+            noWrap
+          >
+            {side.team.name}
+          </Typography>
+        </>
+      )
     ) : (
       <>
         <Box
@@ -97,7 +152,7 @@ const TeamRow: React.FC<{
  * Cuadro de eliminatoria en columnas: una por ronda, de octavos a la final.
  * En pantallas chicas se desplaza en horizontal en vez de romper el layout.
  */
-export const BracketView: React.FC<Props> = ({ rounds, onTieClick }) => {
+export const BracketView: React.FC<Props> = ({ rounds, onTieClick, onTeamClick, competitionId, competitionName }) => {
   if (rounds.length === 0) {
     return (
       <Card sx={{ p: 5, textAlign: 'center' }}>
@@ -145,12 +200,18 @@ export const BracketView: React.FC<Props> = ({ rounds, onTieClick }) => {
                       score={agg ? agg.home : null}
                       isWinner={tie.winnerRegistrationId === tie.homeRegistrationId && decided}
                       decided={decided}
+                      onTeamClick={onTeamClick}
+                      competitionId={competitionId ?? tie.competitionId}
+                      competitionName={competitionName}
                     />
                     <TeamRow
                       side={tie.awayRegistration}
                       score={agg ? agg.away : null}
                       isWinner={tie.winnerRegistrationId === tie.awayRegistrationId && decided}
                       decided={decided}
+                      onTeamClick={onTeamClick}
+                      competitionId={competitionId ?? tie.competitionId}
+                      competitionName={competitionName}
                     />
                     {tie.twoLegged && (
                       <Chip

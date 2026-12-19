@@ -1,4 +1,4 @@
-import { Box, Card, Stack, Typography, Button, Avatar, TextField, FormControl, InputLabel, Select, MenuItem, Chip, InputAdornment, Autocomplete, Checkbox, Alert } from '@mui/material';
+import { Box, Card, Stack, Typography, Button, ButtonBase, Avatar, TextField, FormControl, InputLabel, Select, MenuItem, Chip, InputAdornment, Autocomplete, Checkbox, Alert } from '@mui/material';
 import { SaveButton } from '@/components/ui/SaveButton';
 import AddRounded from '@mui/icons-material/AddRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
@@ -195,14 +195,34 @@ const AdminTeams: React.FC = () => {
   const columns: DataTableColumn<Team>[] = [
     {
       key: 'name', label: 'Equipo', render: (r) => (
-        <Stack direction="row" spacing={1.5} alignItems="center">
-          <Avatar src={r.logoUrl ?? undefined} sx={{ width: 36, height: 36, bgcolor: 'primary.soft', color: 'primary.main', fontWeight: 700 }}>
+        <ButtonBase
+          type="button"
+          aria-label={`Ver equipo ${r.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            navigate(ROUTES.admin.teamDetail.replace(':id', r.id));
+          }}
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 1.5,
+            minHeight: 44,
+            px: 0.75,
+            mx: -0.75,
+            borderRadius: 1.5,
+            textAlign: 'left',
+            '&:hover': { bgcolor: 'action.hover' },
+            '&:hover .llf-team-name': { color: 'primary.main' },
+            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' },
+          }}
+        >
+          <Avatar src={r.logoUrl ?? undefined} sx={{ width: 36, height: 36, bgcolor: 'primary.soft', color: 'primary.main', fontWeight: 700, '& img': { objectFit: 'contain' } }}>
             {r.name[0]}
           </Avatar>
-          <Typography sx={{ fontWeight: 600, cursor: 'pointer' }} onClick={() => window.open(`/admin/equipos/${r.id}`, '_self')}>
+          <Typography className="llf-team-name" sx={{ fontWeight: 600 }}>
             {r.name}
           </Typography>
-        </Stack>
+        </ButtonBase>
       ),
     },
     {
@@ -229,7 +249,7 @@ const AdminTeams: React.FC = () => {
     {
       label: 'Ver detalle',
       icon: <VisibilityRounded fontSize="small" />,
-      onClick: (t) => { window.open(`/admin/equipos/${t.id}`, '_self'); },
+      onClick: (t) => navigate(ROUTES.admin.teamDetail.replace(':id', t.id)),
     },
     {
       label: 'Editar',

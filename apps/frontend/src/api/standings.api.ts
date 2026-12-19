@@ -3,6 +3,7 @@ import { api } from './axios';
 export interface StandingRow {
   position: number;
   registrationId: string;
+  teamId: string;
   teamName: string;
   logoUrl: string | null;
   pj: number;

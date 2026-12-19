@@ -19,6 +19,7 @@ const PublicLive = lazy(() => import('@/pages/public/PublicLive'));
 const PublicStats = lazy(() => import('@/pages/public/PublicStats'));
 const PublicPlayerSearch = lazy(() => import('@/pages/public/PublicPlayerSearch'));
 const PublicTeams = lazy(() => import('@/pages/public/PublicTeams'));
+const PublicTeamDetail = lazy(() => import('@/pages/public/PublicTeamDetail'));
 const PublicNews = lazy(() => import('@/pages/public/PublicNews'));
 const PublicNewsDetail = lazy(() => import('@/pages/public/PublicNewsDetail'));
 const PublicLegal = lazy(() => import('@/pages/public/PublicLegal'));
@@ -129,6 +130,7 @@ export const AppRouter: React.FC = () => (
         <Route path={ROUTES.public.live} element={<PublicLive />} />
         <Route path={ROUTES.public.stats} element={<PublicStats />} />
         <Route path={ROUTES.public.teams} element={<PublicTeams />} />
+        <Route path={ROUTES.public.teamDetail} element={<PublicTeamDetail />} />
         <Route path={ROUTES.public.playerSearch} element={<PublicPlayerSearch />} />
         <Route path={ROUTES.public.news} element={<PublicNews />} />
         <Route path={ROUTES.public.newsDetail} element={<PublicNewsDetail />} />

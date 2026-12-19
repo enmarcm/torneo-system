@@ -25,6 +25,7 @@ import { CompetitionTags } from '@/components/sport/CompetitionTags';
 import { MatchCard } from '@/components/sport/MatchCard';
 import { MvpCard } from '@/components/sport/MvpCard';
 import { LiveScoreboard } from '@/components/sport/LiveScoreboard';
+import { useTeamQuickInspector } from '@/components/sport/useTeamQuickInspector';
 import { AppModal } from '@/components/ui/AppModal';
 import { AdSlot } from '@/components/ui/AdSlot';
 import { ROUTES } from '@/routes/routes';
@@ -50,6 +51,7 @@ const matchesFilter = (m: Match, f: Filter) => {
 const PublicSchedule: React.FC = () => {
   const navigate = useNavigate();
   const scope = usePublicScope();
+  const teamInspector = useTeamQuickInspector('public');
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [dateFilter, setDateFilter] = useState('');
   const [filter, setFilter] = useState<Filter>('ALL');
@@ -234,6 +236,7 @@ const PublicSchedule: React.FC = () => {
                       compact
                       competitionLabel={competitionLabel(m)}
                       onClick={() => setSelectedMatch(m)}
+                      onTeamClick={teamInspector.openTeamMenu}
                     />
                   </Box>
                 ))}
@@ -269,6 +272,7 @@ const PublicSchedule: React.FC = () => {
                     compact
                     competitionLabel={competitionLabel(m)}
                     onClick={() => setSelectedMatch(m)}
+                    onTeamClick={teamInspector.openTeamMenu}
                   />
                 ))}
               </Stack>
@@ -302,12 +306,13 @@ const PublicSchedule: React.FC = () => {
             {detailedMatch.competition && (
               <CompetitionTags competition={detailedMatch.competition} />
             )}
-            <LiveScoreboard match={detailedMatch} size="lg" />
+            <LiveScoreboard match={detailedMatch} size="lg" onTeamClick={teamInspector.openTeamMenu} />
             <MvpCard match={detailedMatch} />
             <AdSlot placement="MATCH_DETAIL" />
           </Stack>
         )}
       </AppModal>
+      {teamInspector.node}
     </Container>
   );
 };

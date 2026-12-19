@@ -29,6 +29,82 @@ export interface PublicRosterEntry {
   stats: { goals: number; matchesPlayed: number } | null;
 }
 
+export interface PublicTeamCompetitionTotals {
+  matchesPlayed: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDiff: number;
+  points: number;
+  winRate: number;
+  yellowCards: number;
+  redCards: number;
+}
+
+export interface PublicRegistrationPlayerStat {
+  id: string;
+  jerseyNumber: number | null;
+  player: { id: string; firstName: string; lastName: string; photoUrl: string | null; position: string | null };
+  stats: { matchesPlayed: number; goals: number; assists: number; yellowCards: number; redCards: number } | null;
+}
+
+export interface PublicRegistrationSummary {
+  registration: {
+    id: string;
+    status: string;
+    outcome: StandingRow['outcome'];
+    group: { id: string; name: string } | null;
+  };
+  team: { id: string; name: string; logoUrl: string | null; status: string };
+  competition: Competition & {
+    edition?: { id: string; name: string; year: number; seasonNumber: number; status: string };
+  };
+  standing: (StandingRow & { tableSize: number }) | null;
+  totals: PublicTeamCompetitionTotals;
+  players: PublicRegistrationPlayerStat[];
+  matches: Match[];
+}
+
+export interface PublicTeamTournamentEntry {
+  id: string;
+  status: string;
+  outcome: StandingRow['outcome'];
+  group: { id: string; name: string } | null;
+  competition: Competition & {
+    edition: { id: string; name: string; year: number; seasonNumber: number; status: string };
+  };
+  totals: {
+    matchesPlayed: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    goalsFor: number;
+    goalsAgainst: number;
+    goalDiff: number;
+    points: number;
+  };
+  scheduledCount: number;
+  rosterCount: number;
+}
+
+export interface PublicTeamProfile {
+  team: { id: string; name: string; logoUrl: string | null; status: string };
+  totals: {
+    tournaments: number;
+    matchesPlayed: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    goalsFor: number;
+    goalsAgainst: number;
+    goalDiff: number;
+  };
+  registrations: PublicTeamTournamentEntry[];
+  matches: Match[];
+}
+
 /** Acotaciones de la lista de partidos: cuántos, en qué orden y si solo los que vienen. */
 export interface MatchListOpts {
   limit?: number;
@@ -103,6 +179,10 @@ export const publicApi = {
     (await api.get('/public/registrations', { params: { editionId, competitionId } })).data.data,
   roster: async (registrationId: string): Promise<PublicRosterEntry[]> =>
     (await api.get(`/public/registrations/${registrationId}/roster`)).data.data,
+  registrationSummary: async (registrationId: string): Promise<PublicRegistrationSummary> =>
+    (await api.get(`/public/registrations/${registrationId}/summary`)).data.data,
+  teamProfile: async (teamId: string): Promise<PublicTeamProfile> =>
+    (await api.get(`/public/teams/${teamId}`)).data.data,
   standings: async (competitionId: string, groupId?: string): Promise<StandingRow[]> =>
     (await api.get('/public/standings', { params: { competitionId, groupId } })).data.data,
   stats: async (competitionId?: string, editionId?: string): Promise<PlayerStatRow[]> =>

@@ -1,7 +1,6 @@
 import { Alert, Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import SwapHorizRounded from '@mui/icons-material/SwapHorizRounded';
-import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import { useState } from 'react';
 import type { Competition } from '@/api/competitions.api';
 import { useCompetitionQuery, useStandingsQuery } from '@/hooks/queries';
@@ -17,8 +16,8 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingState, StandingsSkeleton } from '@/components/ui/LoadingState';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { StandingsTable } from './StandingsTable';
-import { RosterEditor } from './RosterEditor';
 import { ReassignRegistrationModal, type ReassignRegistrationTarget } from './ReassignRegistrationModal';
+import { useTeamQuickInspector } from './useTeamQuickInspector';
 
 interface Props {
   competition: Competition;
@@ -28,8 +27,7 @@ interface Props {
 export const CompetitionOverviewModal: React.FC<Props> = ({ competition, onClose }) => {
   const detail = useCompetitionQuery(competition.id);
   const standings = useStandingsQuery(competition.id);
-  const [selectedTeam, setSelectedTeam] = useState<{ registrationId: string; name: string } | null>(null);
-  const openRoster = (registrationId: string, name: string) => setSelectedTeam({ registrationId, name });
+  const teamInspector = useTeamQuickInspector('admin');
   const isAdmin = useAuthStore((s) => s.user?.role === 'ADMIN');
   const removeRegistration = useRemoveRegistration();
   const toast = useToast();
@@ -54,16 +52,11 @@ export const CompetitionOverviewModal: React.FC<Props> = ({ competition, onClose
     <AppModal
       open
       onClose={onClose}
-      title={selectedTeam?.name ?? competition.name}
-      subtitle={selectedTeam ? `${competition.name} · Jugadores inscritos` : getDivisionLabel(competition.divisionLevel) || competition.division || undefined}
+      title={competition.name}
+      subtitle={getDivisionLabel(competition.divisionLevel) || competition.division || undefined}
       maxWidth={1040}
     >
-      {selectedTeam ? (
-        <Stack spacing={2}>
-          <Button startIcon={<ArrowBackRounded />} onClick={() => setSelectedTeam(null)} sx={{ alignSelf: 'flex-start' }}>Volver a la competición</Button>
-          <RosterEditor key={selectedTeam.registrationId} registrationId={selectedTeam.registrationId} maxPlayers={competition.maxPlayers} />
-        </Stack>
-      ) : <Stack spacing={3}>
+      <Stack spacing={3}>
         <Stack direction="row" spacing={1}>
           <StatusBadge status={competition.format} />
           <StatusBadge status={detail.data?.status ?? competition.status} />
@@ -80,7 +73,25 @@ export const CompetitionOverviewModal: React.FC<Props> = ({ competition, onClose
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, columnGap: 3 }}>
               {registrations.map((registration) => (
                 <Stack key={registration.id} direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0, borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Stack component={ButtonBase} onClick={() => openRoster(registration.id, registration.team.name)} aria-label={`Ver jugadores de ${registration.team.name}`} direction="row" alignItems="center" spacing={1.5} sx={{ py: 1.5, flex: 1, textAlign: 'left', minWidth: 0, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}>
+                <Stack
+                  component={ButtonBase}
+                  onClick={(e: React.MouseEvent<HTMLButtonElement>) =>
+                    teamInspector.openTeamMenu({
+                      anchorEl: e.currentTarget,
+                      teamId: registration.team.id,
+                      registrationId: registration.id,
+                      teamName: registration.team.name,
+                      logoUrl: registration.team.logoUrl,
+                      competitionId: competition.id,
+                      competitionName: competition.name,
+                    })
+                  }
+                  aria-label={`Ver opciones de ${registration.team.name}`}
+                  direction="row"
+                  alignItems="center"
+                  spacing={1.5}
+                  sx={{ py: 1.5, flex: 1, textAlign: 'left', minWidth: 0, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}
+                >
                   <Crest src={registration.team.logoUrl ?? undefined} alt={registration.team.name} sx={{ width: 40, height: 40, bgcolor: 'background.default', color: 'text.secondary', '& img': { objectFit: 'contain' } }}>
                     {registration.team.name.charAt(0)}
                   </Crest>
@@ -129,11 +140,18 @@ export const CompetitionOverviewModal: React.FC<Props> = ({ competition, onClose
           ) : (
             <>
               {!standings.data?.length && <Typography variant="h4" sx={{ mb: 2 }}>Tabla de posiciones</Typography>}
-              <StandingsTable rows={standings.data ?? []} ghostTeams={registrations.map((registration) => ({ ...registration.team, registrationId: registration.id }))} onTeamClick={openRoster} />
+              <StandingsTable
+                rows={standings.data ?? []}
+                ghostTeams={registrations.map((registration) => ({ ...registration.team, registrationId: registration.id }))}
+                onTeamAction={teamInspector.openTeamMenu}
+                competitionId={competition.id}
+                competitionName={competition.name}
+              />
             </>
           )}
         </Box>
-      </Stack>}
+      </Stack>
+      {teamInspector.node}
       <Dialog open={!!pendingRemoval} onClose={() => setPendingRemoval(null)} maxWidth="xs" fullWidth>
         <DialogTitle>Quitar {pendingRemoval?.name}</DialogTitle>
         <DialogContent>

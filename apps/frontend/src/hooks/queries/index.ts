@@ -182,6 +182,20 @@ export const useDashboardMetricsQuery = (editionId: string) =>
 // Public
 export const usePublicRosterQuery = (registrationId: string) =>
   useQuery({ queryKey: ['public', 'roster', registrationId], queryFn: () => publicApi.roster(registrationId), enabled: !!registrationId, staleTime: FRESH_STALE });
+export const usePublicRegistrationSummaryQuery = (registrationId?: string) =>
+  useQuery({
+    queryKey: ['public', 'registration-summary', registrationId],
+    queryFn: () => publicApi.registrationSummary(registrationId as string),
+    enabled: !!registrationId,
+    staleTime: FRESH_STALE,
+  });
+export const usePublicTeamProfileQuery = (teamId?: string) =>
+  useQuery({
+    queryKey: ['public', 'team-profile', teamId],
+    queryFn: () => publicApi.teamProfile(teamId as string),
+    enabled: !!teamId,
+    staleTime: FRESH_STALE,
+  });
 
 export const usePublicEditionsQuery = () =>
   useQuery({ queryKey: ['public', 'editions'], queryFn: publicApi.editions, staleTime: REF_STALE });

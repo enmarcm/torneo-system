@@ -4,6 +4,7 @@ import { MESSAGES } from '@/config/constants';
 import { hashPassword } from '@/utils/password.util';
 import { purgeTeam } from '@/utils/cascade.util';
 import { trashService } from '@/modules/trash/trash.service';
+import { standingsService } from '@/modules/standings/standings.service';
 import { Prisma } from '@prisma/client';
 
 /** Nombre del escalón dentro del sistema de liga. El 1 está por encima del 2. */
@@ -17,6 +18,79 @@ const DIVISION_NAMES: Record<number, string> = {
 const divisionName = (level: number | null) =>
   level == null ? null : (DIVISION_NAMES[level] ?? `División ${level}`);
 
+const publicMatchInclude = {
+  homeRegistration: {
+    select: {
+      id: true,
+      team: { select: { id: true, name: true, logoUrl: true } },
+    },
+  },
+  awayRegistration: {
+    select: {
+      id: true,
+      team: { select: { id: true, name: true, logoUrl: true } },
+    },
+  },
+  competition: {
+    select: {
+      id: true,
+      name: true,
+      kind: true,
+      ageGroup: true,
+      format: true,
+      division: true,
+      divisionLevel: true,
+      editionId: true,
+      edition: { select: { id: true, name: true, year: true, status: true } },
+    },
+  },
+  mvpPlayer: { select: { id: true, firstName: true, lastName: true, photoUrl: true } },
+} as const;
+
+const computeRegistrationTotals = (
+  registrationId: string,
+  matches: Array<{
+    status: string;
+    homeRegistrationId: string;
+    awayRegistrationId: string;
+    homeScore: number;
+    awayScore: number;
+  }>,
+) => {
+  let matchesPlayed = 0;
+  let wins = 0;
+  let draws = 0;
+  let losses = 0;
+  let goalsFor = 0;
+  let goalsAgainst = 0;
+
+  for (const m of matches) {
+    if (m.status !== 'FINISHED') continue;
+    const isHome = m.homeRegistrationId === registrationId;
+    const isAway = m.awayRegistrationId === registrationId;
+    if (!isHome && !isAway) continue;
+    const gf = isHome ? m.homeScore : m.awayScore;
+    const ga = isHome ? m.awayScore : m.homeScore;
+    matchesPlayed += 1;
+    goalsFor += gf;
+    goalsAgainst += ga;
+    if (gf > ga) wins += 1;
+    else if (gf < ga) losses += 1;
+    else draws += 1;
+  }
+
+  return {
+    matchesPlayed,
+    wins,
+    draws,
+    losses,
+    goalsFor,
+    goalsAgainst,
+    goalDiff: goalsFor - goalsAgainst,
+    points: wins * 3 + draws,
+  };
+};
+
 export const teamsService = {
   listPublic: () =>
     prisma.team.findMany({
@@ -24,6 +98,205 @@ export const teamsService = {
       select: { id: true, name: true, logoUrl: true, status: true, _count: { select: { registrations: true } } },
       orderBy: { name: 'asc' },
     }),
+
+  publicRegistrationSummary: async (registrationId: string) => {
+    const reg = await prisma.teamRegistration.findUnique({
+      where: { id: registrationId },
+      select: {
+        id: true,
+        status: true,
+        outcome: true,
+        groupId: true,
+        competitionId: true,
+        team: { select: { id: true, name: true, logoUrl: true, status: true } },
+        group: { select: { id: true, name: true } },
+        competition: {
+          select: {
+            id: true,
+            name: true,
+            kind: true,
+            ageGroup: true,
+            format: true,
+            division: true,
+            divisionLevel: true,
+            status: true,
+            maxPlayers: true,
+            editionId: true,
+            edition: { select: { id: true, name: true, year: true, seasonNumber: true, status: true } },
+          },
+        },
+      },
+    });
+    if (!reg) throw new AppError(404, MESSAGES.notFound, 'NOT_FOUND');
+
+    const [standingsRows, matches, roster] = await Promise.all([
+      standingsService.byCompetition(reg.competitionId, reg.groupId ?? undefined),
+      prisma.match.findMany({
+        where: {
+          competitionId: reg.competitionId,
+          OR: [{ homeRegistrationId: registrationId }, { awayRegistrationId: registrationId }],
+        },
+        include: publicMatchInclude,
+        orderBy: { scheduledAt: 'asc' },
+      }),
+      prisma.rosterEntry.findMany({
+        where: { teamRegistrationId: registrationId, status: 'ACTIVE', player: { status: 'ACTIVE' } },
+        select: {
+          id: true,
+          jerseyNumber: true,
+          player: { select: { id: true, firstName: true, lastName: true, photoUrl: true, position: true } },
+          stats: { select: { matchesPlayed: true, goals: true, assists: true, yellowCards: true, redCards: true } },
+        },
+      }),
+    ]);
+
+    const players = [...roster].sort((a, b) => {
+      const goalsDiff = (b.stats?.goals ?? 0) - (a.stats?.goals ?? 0);
+      if (goalsDiff !== 0) return goalsDiff;
+      const mpDiff = (b.stats?.matchesPlayed ?? 0) - (a.stats?.matchesPlayed ?? 0);
+      if (mpDiff !== 0) return mpDiff;
+      const lastDiff = a.player.lastName.localeCompare(b.player.lastName, 'es');
+      if (lastDiff !== 0) return lastDiff;
+      return a.player.firstName.localeCompare(b.player.firstName, 'es');
+    });
+
+    const matchTotals = computeRegistrationTotals(registrationId, matches);
+    let yellowCards = 0;
+    let redCards = 0;
+    for (const entry of players) {
+      yellowCards += entry.stats?.yellowCards ?? 0;
+      redCards += entry.stats?.redCards ?? 0;
+    }
+
+    const standingRow = standingsRows.find((r) => r.registrationId === registrationId) ?? null;
+
+    return {
+      registration: {
+        id: reg.id,
+        status: reg.status,
+        outcome: reg.outcome,
+        group: reg.group,
+      },
+      team: reg.team,
+      competition: reg.competition,
+      standing: standingRow ? { ...standingRow, tableSize: standingsRows.length } : null,
+      totals: {
+        ...matchTotals,
+        winRate: matchTotals.matchesPlayed > 0 ? matchTotals.wins / matchTotals.matchesPlayed : 0,
+        yellowCards,
+        redCards,
+      },
+      players,
+      matches,
+    };
+  },
+
+  publicProfile: async (teamId: string) => {
+    const team = await prisma.team.findUnique({
+      where: { id: teamId },
+      select: { id: true, name: true, logoUrl: true, status: true },
+    });
+    if (!team) throw new AppError(404, MESSAGES.notFound, 'NOT_FOUND');
+
+    const registrations = await prisma.teamRegistration.findMany({
+      where: { teamId },
+      select: {
+        id: true,
+        status: true,
+        outcome: true,
+        group: { select: { id: true, name: true } },
+        competition: {
+          select: {
+            id: true,
+            name: true,
+            kind: true,
+            ageGroup: true,
+            format: true,
+            division: true,
+            divisionLevel: true,
+            status: true,
+            maxPlayers: true,
+            editionId: true,
+            edition: { select: { id: true, name: true, year: true, seasonNumber: true, status: true } },
+          },
+        },
+        _count: {
+          select: {
+            roster: { where: { status: 'ACTIVE', player: { status: 'ACTIVE' } } },
+          },
+        },
+      },
+      orderBy: [
+        { competition: { edition: { year: 'desc' } } },
+        { competition: { edition: { seasonNumber: 'desc' } } },
+        { createdAt: 'desc' },
+      ],
+    });
+
+    const regIds = registrations.map((r) => r.id);
+    const matches =
+      regIds.length > 0
+        ? await prisma.match.findMany({
+            where: {
+              OR: [{ homeRegistrationId: { in: regIds } }, { awayRegistrationId: { in: regIds } }],
+            },
+            include: publicMatchInclude,
+            orderBy: { scheduledAt: 'asc' },
+            take: 500,
+          })
+        : [];
+
+    const enrichedRegistrations = registrations.map((r) => {
+      const regMatches = matches.filter(
+        (m) => m.homeRegistrationId === r.id || m.awayRegistrationId === r.id,
+      );
+      const totals = computeRegistrationTotals(r.id, regMatches);
+      const scheduledCount = regMatches.filter(
+        (m) => m.status === 'LIVE' || m.status === 'SCHEDULED' || m.status === 'POSTPONED',
+      ).length;
+      return {
+        id: r.id,
+        status: r.status,
+        outcome: r.outcome,
+        group: r.group,
+        competition: r.competition,
+        totals,
+        scheduledCount,
+        rosterCount: r._count.roster,
+      };
+    });
+
+    let matchesPlayed = 0;
+    let wins = 0;
+    let draws = 0;
+    let losses = 0;
+    let goalsFor = 0;
+    let goalsAgainst = 0;
+    for (const r of enrichedRegistrations) {
+      matchesPlayed += r.totals.matchesPlayed;
+      wins += r.totals.wins;
+      draws += r.totals.draws;
+      losses += r.totals.losses;
+      goalsFor += r.totals.goalsFor;
+      goalsAgainst += r.totals.goalsAgainst;
+    }
+
+    return {
+      team,
+      totals: {
+        tournaments: registrations.length,
+        matchesPlayed,
+        wins,
+        draws,
+        losses,
+        goalsFor,
+        goalsAgainst,
+        goalDiff: goalsFor - goalsAgainst,
+      },
+      registrations: enrichedRegistrations,
+      matches,
+    };
+  },
 
   list: (page = 1, limit = 50) =>
     prisma.team.findMany({

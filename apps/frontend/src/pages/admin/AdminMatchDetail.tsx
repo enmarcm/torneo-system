@@ -5,6 +5,7 @@ import { useMatchQuery } from '@/hooks/queries';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { LiveScoreboard } from '@/components/sport/LiveScoreboard';
+import { useTeamQuickInspector } from '@/components/sport/useTeamQuickInspector';
 import { MatchAttendanceEditor } from '@/components/sport/MatchAttendanceEditor';
 import { MvpEditor } from '@/components/sport/MvpEditor';
 import { formatDateTimeOrPending } from '@/utils/formatDate';
@@ -14,6 +15,7 @@ import { ROUTES } from '@/routes/routes';
 const AdminMatchDetail: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const teamInspector = useTeamQuickInspector('admin');
   const { data: match, isLoading } = useMatchQuery(id!);
 
   if (isLoading) return <Typography color="text.secondary">Cargando…</Typography>;
@@ -46,7 +48,7 @@ const AdminMatchDetail: React.FC = () => {
       <Grid container spacing={3} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, lg: 7 }}>
           <Box sx={{ height: '100%' }}>
-            <LiveScoreboard match={match} size="lg" />
+            <LiveScoreboard match={match} size="lg" onTeamClick={teamInspector.openTeamMenu} />
           </Box>
         </Grid>
         <Grid size={{ xs: 12, lg: 5 }}>
@@ -73,6 +75,7 @@ const AdminMatchDetail: React.FC = () => {
           ))}
         </Stack>
       )}
+      {teamInspector.node}
     </Box>
   );
 };
