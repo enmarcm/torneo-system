@@ -148,9 +148,8 @@ const PublicHome: React.FC = () => {
         >
           <AdSlot
             placement="HOME_BANNER"
-            label="Espacio publicitario"
             priority
-            showNavigation
+            rotateMs={4000}
             onDark
             sx={{ width: '100%', maxWidth: 1080, '& img': { objectFit: 'contain' } }}
           />

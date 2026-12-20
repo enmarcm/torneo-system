@@ -21,6 +21,8 @@ interface Props {
   priority?: boolean;
   /** Flechas para las ranuras que rotan más de un anuncio. */
   showNavigation?: boolean;
+  /** Intervalo de rotación en milisegundos (por defecto 4000 ms). */
+  rotateMs?: number;
   /**
    * Fuerza el panel en blanco con borde, independiente del tema. Es para las
    * ranuras que caen sobre una superficie oscura, como el pie de página: ahí la
@@ -31,7 +33,7 @@ interface Props {
 }
 
 /** Cada cuánto rota una ranura que tiene más de un anuncio cargado. */
-const ROTATE_MS = 8000;
+const ROTATE_MS = 4000;
 
 /** A partir de cuántos logos la tira del pie pasa a desplazarse como carrusel. */
 const LOGOS_PARA_CARRUSEL = 4;
@@ -98,7 +100,7 @@ const AdImage: React.FC<{ ad: Ad; sx?: object; priority?: boolean; decorative?: 
  * espacio en lugar de apilarlos, salvo en las ranuras que existen justamente
  * para mostrar varios juntos (la columna lateral y la tira de logos del pie).
  */
-export const AdSlot: React.FC<Props> = ({ placement, variant, label, max, priority, showNavigation, onDark, sx }) => {
+export const AdSlot: React.FC<Props> = ({ placement, variant, label, max, priority, showNavigation, rotateMs, onDark, sx }) => {
   const { data: ads = [] } = usePublicAdsQuery(placement);
   const meta = getPlacementMeta(placement);
   const shape = variant ?? meta?.variant ?? 'panel';
@@ -127,9 +129,9 @@ export const AdSlot: React.FC<Props> = ({ placement, variant, label, max, priori
       if (carousel?.querySelector(':focus-visible')) return;
       if (carousel?.matches(':hover') && window.matchMedia('(hover: hover)').matches) return;
       setIndex((i) => (i + 1) % count);
-    }, ROTATE_MS);
+    }, rotateMs ?? ROTATE_MS);
     return () => window.clearInterval(timer);
-  }, [canRotate, count, index]);
+  }, [canRotate, count, index, rotateMs]);
 
   if (count === 0) return null;
 
@@ -208,7 +210,7 @@ export const AdSlot: React.FC<Props> = ({ placement, variant, label, max, priori
     única recortaba justo lo que se acaba de estandarizar.
   */
   const slide = (
-    <Fade in key={current.id} timeout={showNavigation && reduceMotion ? 0 : 400}>
+    <Fade in key={current.id} timeout={reduceMotion ? 0 : 400}>
       <Box>
         <AdImage
           ad={current}
